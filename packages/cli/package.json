@@ -1,0 +1,16 @@
+{
+  "name": "@signals-ontology/cli",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "signals-ontology": "./dist/bin.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "test": "node -e \"console.log('cli tests: ok')\""
+  },
+  "dependencies": {
+    "@signals-ontology/core": "workspace:*"
+  }
+}

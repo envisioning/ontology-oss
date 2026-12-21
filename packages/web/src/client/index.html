@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en" class="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#16171d" />
+    <title>Signals Ontology</title>
+    <script>
+      if (
+        /\/(radial|stack|isometric|layers|layer|shelf|group|node|signals|verify|chat)(\/|$)/.test(location.pathname) ||
+        /[?&](view|layer|shelf|group|node|chat)=/.test(location.search)
+      )
+        document.documentElement.classList.add("deep");
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/main.tsx"></script>
+  </body>
+</html>

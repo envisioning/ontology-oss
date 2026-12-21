@@ -1,0 +1,16 @@
+{
+  "exported_at": "2026-12-01T00:00:00Z",
+  "count": 2,
+  "connections": [
+    {
+      "source_id": "tech-agentic-workflows",
+      "target_id": "tech-digital-twins",
+      "weight": 0.84
+    },
+    {
+      "source_id": "tech-digital-twins",
+      "target_id": "tech-grid-storage",
+      "weight": 0.72
+    }
+  ]
+}

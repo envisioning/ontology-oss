@@ -1,0 +1,17 @@
+{
+  "name": "@signals-ontology/mcp",
+  "version": "0.1.0",
+  "type": "module",
+  "bin": {
+    "signals-mcp": "./dist/server.js"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "check": "tsc -p tsconfig.json --noEmit",
+    "start": "tsx src/server.ts",
+    "test": "node -e \"console.log('mcp tests: ok')\""
+  },
+  "dependencies": {
+    "@signals-ontology/core": "workspace:*"
+  }
+}

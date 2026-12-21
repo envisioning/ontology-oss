@@ -1,0 +1,31 @@
+{
+  "name": "@signals-ontology/web",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "build:client": "vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build": "pnpm build:client && pnpm build:server",
+    "export:static": "tsx src/export-static.ts",
+    "build:static": "VITE_STATIC_MODE=1 vite build && pnpm export:static",
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "dev": "tsx src/server.ts",
+    "test": "biome lint --only=a11y src && node scripts/check-ui.mjs"
+  },
+  "dependencies": {
+    "@signals-ontology/core": "workspace:*",
+    "lucide-react": "^0.468.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "yaml": "^2.7.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.7.1",
+    "postcss": "^8.5.35",
+    "tailwindcss": "3.4.17",
+    "vite": "^6.0.0"
+  }
+}

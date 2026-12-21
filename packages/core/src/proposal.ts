@@ -1,0 +1,247 @@
+import fs from "node:fs";
+import path from "node:path";
+import { applyMapNode } from "./map-node.js";
+import type { TechRegistryIndex } from "./registry.js";
+import {
+  appendAudit,
+  appendRejection,
+  commitRepoChanges,
+  writeJsonFile,
+} from "./repo.js";
+import {
+  ChallengeSchema,
+  type Proposal,
+  type ProposalItem,
+  ProposalSchema,
+  SignalSchema,
+} from "./schemas.js";
+import { validateEntityPayload, validateProposalAgainstRepo } from "./validate.js";
+
+/** Agents type "->". The map shows "→". */
+function withArrows<T>(value: T): T {
+  if (typeof value === "string") return value.replace(/ -> /g, " → ") as T;
+  if (Array.isArray(value)) return value.map(withArrows) as T;
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, withArrows(v)])) as T;
+  }
+  return value;
+}
+
+export function stageProposal(
+  repoDir: string,
+  proposal: Proposal,
+  registry: TechRegistryIndex | null = null,
+): { path: string; proposal: Proposal } {
+  const parsed = withArrows(ProposalSchema.parse(proposal));
+  const check = validateProposalAgainstRepo(repoDir, parsed, registry);
+  if (!check.ok) {
+    const details = check.issues
+      .filter((i) => i.severity === "error")
+      .map((i) => `${i.code}: ${i.message}`)
+      .join("; ");
+    throw new Error(`Proposal '${parsed.id}' failed validation: ${details}`);
+  }
+
+  const outPath = path.join(repoDir, "proposals", `${parsed.id}.json`);
+  writeJsonFile(outPath, parsed);
+  appendAudit(repoDir, {
+    at: new Date().toISOString(),
+    event: "proposal_staged",
+    actor: parsed.skill,
+    proposal_id: parsed.id,
+    detail: { model: parsed.model, item_count: parsed.items.length },
+  });
+  return { path: outPath, proposal: parsed };
+}
+
+export interface TriageDecision {
+  itemId: string;
+  action: "accept" | "edit" | "dismiss";
+  actor: string;
+  reason?: string;
+  editedValue?: Record<string, unknown>;
+}
+
+function recomputeProposalStatus(proposal: Proposal): Proposal["status"] {
+  const statuses = proposal.items.map((i) => i.triage.status);
+  if (statuses.every((s) => s === "pending")) return "pending";
+  if (statuses.every((s) => s !== "pending")) return "completed";
+  return "partial";
+}
+
+function summarizeItem(item: ProposalItem): string {
+  const v = item.value;
+  return String(v.title ?? v.impact_summary ?? v.org_context ?? v.name ?? item.path);
+}
+
+/**
+ * Applies a human triage decision to a single item inside a staged proposal.
+ * Enforces:
+ * - ADR-0034 sticky grounding_override (never overwrites overridden grounding; logs grounding_skipped)
+ * - Cascade blocking when a dependency item is dismissed
+ * - Rejection memory logging on dismiss
+ * - Atomic Git commit with structured trailers on accept/edit
+ */
+export function triageProposalItem(
+  repoDir: string,
+  proposalId: string,
+  decision: TriageDecision,
+): { proposal: Proposal; commitSha: string | null } {
+  const propPath = path.join(repoDir, "proposals", `${proposalId}.json`);
+  if (!fs.existsSync(propPath)) {
+    throw new Error(`Proposal '${proposalId}' not found at ${propPath}`);
+  }
+
+  const proposal = ProposalSchema.parse(JSON.parse(fs.readFileSync(propPath, "utf8")));
+  const item = proposal.items.find((i) => i.item_id === decision.itemId);
+  if (!item) {
+    throw new Error(`Item '${decision.itemId}' not found in proposal '${proposalId}'`);
+  }
+
+  if (item.triage.status === "blocked_by_dismissal") {
+    throw new Error(
+      `Item '${decision.itemId}' is blocked because a dependency was dismissed; cannot ${decision.action}.`,
+    );
+  }
+
+  const now = new Date().toISOString();
+  let commitSha: string | null = null;
+
+  if (decision.action === "dismiss") {
+    const reason = decision.reason?.trim() || "Dismissed during human triage";
+    item.triage = { status: "dismissed", actor: decision.actor, reason, at: now };
+
+    // Cascade-block dependent items
+    for (const candidate of proposal.items) {
+      if (candidate.depends_on.includes(item.item_id) && candidate.triage.status === "pending") {
+        candidate.triage = {
+          status: "blocked_by_dismissal",
+          actor: decision.actor,
+          reason: `Blocked because dependency '${item.item_id}' was dismissed.`,
+          at: now,
+        };
+      }
+    }
+
+    appendRejection(repoDir, {
+      at: now,
+      actor: decision.actor,
+      proposal_id: proposal.id,
+      entity_type: item.entity_type,
+      title_or_summary: summarizeItem(item),
+      tech_id: typeof item.value.tech_id === "string" ? item.value.tech_id : undefined,
+      challenge_id:
+        typeof item.value.challenge_id === "string" ? item.value.challenge_id : undefined,
+      reason,
+    });
+
+    appendAudit(repoDir, {
+      at: now,
+      event: "proposal_dismissed",
+      actor: decision.actor,
+      proposal_id: proposal.id,
+      entity_id: item.item_id,
+      detail: { path: item.path, reason },
+    });
+  } else {
+    const nextValue = decision.action === "edit" && decision.editedValue
+      ? decision.editedValue
+      : item.value;
+
+    // Validate schema before writing to main
+    validateEntityPayload(item.entity_type, nextValue);
+
+    const targetPath = path.join(repoDir, item.path);
+
+    // Respect ADR-0034 sticky grounding_override on existing signals
+    let finalValue: Record<string, unknown> = nextValue;
+    if (item.entity_type === "signal" && fs.existsSync(targetPath)) {
+      const existing = SignalSchema.parse(JSON.parse(fs.readFileSync(targetPath, "utf8")));
+      if (existing.grounding_override) {
+        appendAudit(repoDir, {
+          at: now,
+          event: "grounding_skipped",
+          actor: proposal.skill,
+          entity_id: existing.id,
+          proposal_id: proposal.id,
+          detail: {
+            would_have_set: {
+              grounding: nextValue.grounding,
+              grounding_rationale: nextValue.grounding_rationale,
+            },
+            preserved_override: existing.grounding_override,
+          },
+        });
+        finalValue = {
+          ...nextValue,
+          grounding: existing.grounding,
+          grounding_rationale: existing.grounding_rationale,
+          grounding_override: existing.grounding_override,
+        };
+      }
+    }
+
+    // Respect human_override on existing challenges during accept (prevent silent overwrite)
+    if (item.entity_type === "challenge" && fs.existsSync(targetPath)) {
+      const existing = ChallengeSchema.parse(JSON.parse(fs.readFileSync(targetPath, "utf8")));
+      if (existing.human_override && decision.action !== "edit") {
+        finalValue = {
+          ...nextValue,
+          title: existing.title,
+          scope: existing.scope,
+          unit_name: existing.unit_name,
+          description: existing.description,
+          priority: existing.priority,
+          status: existing.status,
+          human_override: existing.human_override,
+        };
+      }
+    }
+
+    // Promote proposed entities on human acceptance
+    if (
+      (item.entity_type === "technology" || item.entity_type === "theme") &&
+      (finalValue.status ?? "proposed") === "proposed"
+    ) {
+      finalValue = { ...finalValue, status: "active" };
+    }
+    if (item.entity_type === "implication" && (finalValue.status ?? "proposed") === "proposed") {
+      finalValue = { ...finalValue, status: "accepted" };
+    }
+
+    if (item.entity_type === "node") applyMapNode(repoDir, finalValue);
+    else writeJsonFile(targetPath, finalValue);
+    item.value = finalValue;
+    item.triage = {
+      status: decision.action === "edit" ? "edited" : "accepted",
+      actor: decision.actor,
+      reason: decision.reason,
+      at: now,
+    };
+
+    appendAudit(repoDir, {
+      at: now,
+      event: "proposal_accepted",
+      actor: decision.actor,
+      proposal_id: proposal.id,
+      entity_id: item.item_id,
+      detail: { path: item.path, action: decision.action },
+    });
+  }
+
+  proposal.status = recomputeProposalStatus(proposal);
+  writeJsonFile(propPath, proposal);
+
+  commitSha = commitRepoChanges(
+    repoDir,
+    `triage(${proposal.id}): ${decision.action} ${item.item_id} (${item.path})`,
+    {
+      Actor: decision.actor,
+      "Proposal-Id": proposal.id,
+      Skill: proposal.skill,
+      Model: proposal.model,
+    },
+  );
+
+  return { proposal, commitSha };
+}

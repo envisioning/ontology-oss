@@ -1,0 +1,380 @@
+#!/usr/bin/env node
+import {
+  SignalPocketSchema,
+  createSampleRegistry,
+  loadOrgRepo,
+  loadTechRegistry,
+  resolveHomeDir,
+  resolveOrgRepoDir,
+  runCollectSignals,
+  runCompetencyTestsSkill,
+  runDetectGapsSkill,
+  runDiscoverSignalsSkill,
+  runExplainSignals,
+  runMapUrlSkill,
+  runOnboardSkill,
+  runRefreshAllSkill,
+  runSyncStarlingsSkill,
+  triageProposalItem,
+  validateOrgRepo,
+} from "@signals-ontology/core";
+import { exportTechRegistryFromCms } from "./export-registry.js";
+import { seedFourPilots } from "./seed-pilots.js";
+
+function parseArgs(argv: string[]): {
+  command: string;
+  positional: string[];
+  flags: Record<string, string | boolean>;
+} {
+  const [command = "help", ...rest] = argv;
+  const positional: string[] = [];
+  const flags: Record<string, string | boolean> = {};
+
+  for (let i = 0; i < rest.length; i++) {
+    const arg = rest[i];
+    if (!arg) continue;
+    if (arg.startsWith("--")) {
+      const key = arg.slice(2);
+      const next = rest[i + 1];
+      if (next && !next.startsWith("--")) {
+        flags[key] = next;
+        i++;
+      } else {
+        flags[key] = true;
+      }
+    } else {
+      positional.push(arg);
+    }
+  }
+  return { command, positional, flags };
+}
+
+function flagString(flags: Record<string, string | boolean>, key: string): string | undefined {
+  const v = flags[key];
+  return typeof v === "string" ? v : undefined;
+}
+
+function printHelp(): void {
+  console.log(`signals-ontology CLI (v0.1 — Week 1 Core)
+
+Usage:
+  signals-ontology export-registry [--home <dir>] [--token <token>]
+  signals-ontology seed-pilots [--home <dir>]
+  signals-ontology map-url <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--home <dir>]
+  signals-ontology discover-signals <org> [--pocket <events|legislation|competition|tech>] [--model <spec>] [--home <dir>]
+  signals-ontology collect-signals <org> [--watchlist <id>] [--urls <a,b>] [--days <n>] [--max <n>] [--per-source <n>] [--again] [--list] [--model <spec>] [--home <dir>]
+  signals-ontology explain-signals <org> [--model <spec>] [--home <dir>]
+  signals-ontology validate <org> [--home <dir>]
+  signals-ontology detect-gaps <org> [--home <dir>]
+  signals-ontology triage <org> [--proposal <id>] [--accept-all] [--accept <itemId>] [--dismiss <itemId> --reason <text>] [--actor <name>] [--home <dir>]
+  signals-ontology run-tests <org> [--model <spec>] [--structural-only] [--home <dir>]
+  signals-ontology sync-starlings <org> [--from-dir <dir>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push] [--home <dir>]
+  signals-ontology onboard <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--skip-probe] [--home <dir>]
+  signals-ontology refresh-all [--home <dir>]
+
+Model specs (Vox Silici adapter pattern):
+  claude | claude:sonnet | codex | gemini | agy   (local subscription CLIs, zero extra cost)
+  anthropic | minimax                              (own API key via env or macOS Keychain)
+  mock:claude                                      (deterministic offline simulator)
+`);
+}
+
+async function main(): Promise<void> {
+  const { command, positional, flags } = parseArgs(process.argv.slice(2));
+  const homeDir = resolveHomeDir(flagString(flags, "home"));
+
+  if (command === "help" || command === "--help" || command === "-h") {
+    printHelp();
+    return;
+  }
+
+  if (command === "export-registry") {
+    const res = await exportTechRegistryFromCms({
+      homeDir,
+      cmsWorkerToken: flagString(flags, "token"),
+      cmsWorkerUrl: flagString(flags, "url"),
+    });
+    console.log(
+      `Exported ${res.techCount} technologies (${res.connectionCount} connections) to ${res.registryPath}`,
+    );
+    return;
+  }
+
+  if (command === "seed-pilots") {
+    const dirs = seedFourPilots(homeDir);
+    console.log(`Seeded ${dirs.length} pilot org repos:\n${dirs.map((d) => `- ${d}`).join("\n")}`);
+    return;
+  }
+
+  if (command === "map-url") {
+    const url = positional[0];
+    if (!url) throw new Error("Usage: map-url <url> [--org <slug>] [--model <spec>]");
+    const orgSlug =
+      flagString(flags, "org") ??
+      new URL(url).hostname.replace(/^www\./, "").split(".")[0] ??
+      "org";
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const registry = loadTechRegistry(homeDir) ?? createSampleRegistry();
+
+    const result = await runMapUrlSkill({
+      url,
+      orgSlug,
+      orgName: flagString(flags, "name"),
+      locale: flagString(flags, "locale") ?? "en",
+      sensitivityPolicy: flags["public-only"] ? "public_only" : "internal_allowed",
+      modelSpec: flagString(flags, "model") ?? "claude",
+      repoDir,
+      registry,
+      skipReachabilityProbe: Boolean(flags["skip-probe"]),
+    });
+
+    console.log(
+      JSON.stringify(
+        {
+          org_repo: repoDir,
+          proposal_id: result.proposal.id,
+          proposal_path: result.proposalPath,
+          items: result.proposal.items.length,
+          resolved_model: result.resolvedModel,
+          latency_ms: result.latencyMs,
+          web_search_requests: result.webSearchRequests,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (command === "discover-signals") {
+    const orgSlug = positional[0];
+    if (!orgSlug)
+      throw new Error(
+        "Usage: discover-signals <org> [--pocket events|legislation|competition|tech] [--model <spec>]",
+      );
+    const pocket = SignalPocketSchema.parse(flagString(flags, "pocket") ?? "tech");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const registry = loadTechRegistry(homeDir) ?? createSampleRegistry();
+    const res = await runDiscoverSignalsSkill({
+      repoDir,
+      pocket,
+      modelSpec: flagString(flags, "model") ?? "claude",
+      registry,
+      skipReachabilityProbe: Boolean(flags["skip-probe"]),
+    });
+    console.log(
+      JSON.stringify(
+        {
+          org: orgSlug,
+          pocket: res.pocket,
+          proposal_id: res.proposal.id,
+          items: res.proposal.items.length,
+          resolved_model: res.resolvedModel,
+          latency_ms: res.latencyMs,
+        },
+        null,
+        2,
+      ),
+    );
+    return;
+  }
+
+  if (command === "collect-signals") {
+    const orgSlug = positional[0];
+    if (!orgSlug)
+      throw new Error("Usage: collect-signals <org> [--watchlist <id>] [--days <n>] [--list]");
+    const res = await runCollectSignals({
+      repoDir: resolveOrgRepoDir(homeDir, orgSlug),
+      registry: loadTechRegistry(homeDir) ?? createSampleRegistry(),
+      modelSpec: flagString(flags, "model") ?? "claude:sonnet",
+      watchlistId: flagString(flags, "watchlist"),
+      urls: flagString(flags, "urls")?.split(","),
+      days: flagString(flags, "days") ? Number(flagString(flags, "days")) : undefined,
+      maxSignals: flagString(flags, "max") ? Number(flagString(flags, "max")) : undefined,
+      maxPerSource: flagString(flags, "per-source")
+        ? Number(flagString(flags, "per-source"))
+        : undefined,
+      again: Boolean(flags.again),
+      listOnly: Boolean(flags.list),
+    });
+    for (const s of res.sources) {
+      console.log(
+        `${s.error ? "FAILED" : "ok"}  ${s.watchlist}  ${s.name}: ${s.error ?? `${s.fresh} new of ${s.found}`}`,
+      );
+    }
+    if (flags.list) for (const i of res.items) console.log(`${i.date}  ${i.source}: ${i.title}`);
+    for (const d of res.dropped) console.log(`dropped  ${d.title}: ${d.reason}`);
+    console.log(
+      res.proposal
+        ? `Staged ${res.proposal.id}: ${res.proposal.items.filter((i) => i.entity_type === "signal").length} signals to review`
+        : "Nothing staged",
+    );
+    if (res.sources.some((s) => s.error)) process.exitCode = 2;
+    return;
+  }
+
+  if (command === "explain-signals") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: explain-signals <org> [--model <spec>]");
+    const { asked, proposal } = await runExplainSignals({
+      repoDir: resolveOrgRepoDir(homeDir, orgSlug),
+      registry: loadTechRegistry(homeDir) ?? createSampleRegistry(),
+      modelSpec: flagString(flags, "model") ?? "claude:sonnet",
+    });
+    console.log(
+      proposal
+        ? `Staged ${proposal.id}: ${proposal.items.length} implications for ${asked} signals`
+        : `Nothing staged (${asked} signals without an implication)`,
+    );
+    return;
+  }
+
+  if (command === "validate") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: validate <org>");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const registry = loadTechRegistry(homeDir);
+    const res = validateOrgRepo(repoDir, registry);
+    console.log(JSON.stringify(res, null, 2));
+    if (!res.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "detect-gaps") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: detect-gaps <org>");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const report = runDetectGapsSkill(repoDir);
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+
+  if (command === "triage") {
+    const orgSlug = positional[0];
+    if (!orgSlug)
+      throw new Error(
+        "Usage: triage <org> [--accept-all | --accept <itemId> | --dismiss <itemId>]",
+      );
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const snapshot = loadOrgRepo(repoDir);
+    const propId =
+      flagString(flags, "proposal") ?? snapshot.proposals.find((p) => p.status !== "completed")?.id;
+
+    if (!propId) {
+      console.log("No pending proposals found.");
+      return;
+    }
+
+    const actor = flagString(flags, "actor") ?? process.env.USER ?? "human";
+    const proposal = snapshot.proposals.find((p) => p.id === propId);
+    if (!proposal) throw new Error(`Proposal '${propId}' not found.`);
+
+    if (flags["accept-all"]) {
+      let lastSha: string | null = null;
+      for (const item of proposal.items) {
+        if (item.triage.status !== "pending") continue;
+        const res = triageProposalItem(repoDir, propId, {
+          itemId: item.item_id,
+          action: "accept",
+          actor,
+        });
+        lastSha = res.commitSha;
+      }
+      console.log(`Accepted all pending items in ${propId} (HEAD ${lastSha ?? "unchanged"}).`);
+      return;
+    }
+
+    const acceptId = flagString(flags, "accept");
+    const dismissId = flagString(flags, "dismiss");
+    if (acceptId) {
+      const res = triageProposalItem(repoDir, propId, {
+        itemId: acceptId,
+        action: "accept",
+        actor,
+      });
+      console.log(`Accepted ${acceptId} in ${propId} (commit ${res.commitSha}).`);
+      return;
+    }
+    if (dismissId) {
+      const res = triageProposalItem(repoDir, propId, {
+        itemId: dismissId,
+        action: "dismiss",
+        actor,
+        reason: flagString(flags, "reason") ?? "Dismissed via CLI",
+      });
+      console.log(`Dismissed ${dismissId} in ${propId} (commit ${res.commitSha}).`);
+      return;
+    }
+
+    console.log(JSON.stringify(proposal, null, 2));
+    return;
+  }
+
+  if (command === "run-tests") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: run-tests <org> [--model <spec>] [--structural-only]");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    const report = await runCompetencyTestsSkill(repoDir, {
+      modelSpec: flagString(flags, "model"),
+      structuralOnly: Boolean(flags["structural-only"]),
+    });
+    console.log(JSON.stringify(report, null, 2));
+    return;
+  }
+
+  if (command === "sync-starlings") {
+    const orgSlug = positional[0];
+    if (!orgSlug) {
+      throw new Error(
+        "Usage: sync-starlings <org> [--from-dir <dir>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push]",
+      );
+    }
+    const result = await runSyncStarlingsSkill({
+      orgSlug,
+      homeDir,
+      fromDir: flagString(flags, "from-dir"),
+      mcpUrl: flagString(flags, "mcp-url"),
+      starlingsHome: flagString(flags, "starlings"),
+      dryRun: Boolean(flags["dry-run"]),
+      push: Boolean(flags.push),
+    });
+    console.log(JSON.stringify(result, null, 2));
+    return;
+  }
+
+  if (command === "onboard") {
+    const url = positional[0];
+    if (!url) {
+      throw new Error(
+        "Usage: onboard <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--home <dir>]",
+      );
+    }
+    const result = await runOnboardSkill({
+      url,
+      slug: flagString(flags, "org") ?? flagString(flags, "slug"),
+      orgName: flagString(flags, "name"),
+      locale: flagString(flags, "locale") ?? "en",
+      model: flagString(flags, "model") ?? "claude",
+      homeDir,
+      publicOnly: Boolean(flags["public-only"]),
+      skipReachabilityProbe: Boolean(flags["skip-probe"]),
+    });
+    console.log(JSON.stringify(result, null, 2));
+    if (!result.validation.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "refresh-all") {
+    const result = runRefreshAllSkill({ homeDir });
+    console.log(JSON.stringify(result, null, 2));
+    if (result.totals.errors > 0) process.exitCode = 1;
+    return;
+  }
+
+  throw new Error(`Unknown command '${command}'. Run with --help for usage.`);
+}
+
+main().catch((err) => {
+  console.error(err instanceof Error ? err.message : String(err));
+  process.exit(1);
+});

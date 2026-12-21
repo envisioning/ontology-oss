@@ -1,0 +1,24 @@
+{
+  "name": "ontology-oss",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "build": "pnpm -r build",
+    "check": "pnpm -r check",
+    "test": "pnpm -r test",
+    "lint": "biome check .",
+    "lint:fix": "biome check --write .",
+    "cli": "pnpm --filter @signals-ontology/cli exec tsx src/bin.ts",
+    "mcp": "pnpm --filter @signals-ontology/mcp start",
+    "web": "pnpm --filter @signals-ontology/web dev",
+    "demo": "SIGNALS_HOME=./examples pnpm web"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^1.9.4",
+    "@types/node": "^22.10.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.9.2"
+  }
+}

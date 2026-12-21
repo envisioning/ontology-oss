@@ -1,0 +1,12 @@
+node_modules/
+dist/
+*.tsbuildinfo
+.DS_Store
+.env
+.env.*
+# Engine/data separation: never commit org repos, benchmark runs, or exported registries into the engine repo
+workspace/
+runs/
+data/
+deploy/cloudflare/site/
+.wrangler/

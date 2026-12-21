@@ -1,0 +1,45 @@
+{
+  "exported_at": "2026-12-01T00:00:00Z",
+  "count": 3,
+  "technologies": [
+    {
+      "id": "tech-agentic-workflows",
+      "original_id": "tech-agentic-workflows",
+      "title": "Autonomous Agentic Workflows",
+      "summary": "Multi-step AI agents that plan, call tools, and verify outputs with human-in-the-loop checkpoints.",
+      "description": "Software systems that orchestrate tool-using language models across enterprise workflows.",
+      "collection_id": "col-ai",
+      "collection_label": "Artificial Intelligence",
+      "metric1": 7,
+      "metric2": 8,
+      "metric3": 9,
+      "sources": []
+    },
+    {
+      "id": "tech-grid-storage",
+      "original_id": "tech-grid-storage",
+      "title": "Long-Duration Grid Storage",
+      "summary": "Multi-day utility-scale energy storage balancing intermittent renewable generation.",
+      "description": "Iron-air, thermal, and flow battery systems enabling resilient industrial power.",
+      "collection_id": "col-energy",
+      "collection_label": "Energy & Climate",
+      "metric1": 6,
+      "metric2": 7,
+      "metric3": 8,
+      "sources": []
+    },
+    {
+      "id": "tech-digital-twins",
+      "original_id": "tech-digital-twins",
+      "title": "Operational Digital Twins",
+      "summary": "Real-time virtual replicas of physical assets and supply chains for simulation and forecasting.",
+      "description": "Graph-backed operational models synchronized with telemetry and external signals.",
+      "collection_id": "col-compute",
+      "collection_label": "Computing & Simulation",
+      "metric1": 8,
+      "metric2": 8,
+      "metric3": 7,
+      "sources": []
+    }
+  ]
+}

@@ -1,0 +1,96 @@
+@tailwind base;
+
+/* Interaction floor for every control. See "Interface rules" in AGENTS.md. */
+button, select, summary, input { min-height: 32px; }
+:focus-visible { outline: 2px solid #d6f249 !important; outline-offset: 2px; }
+/* A row is one target: its main control covers it. Names in its text lie on top and open their own item. */
+.row-main { min-height: 0 !important; min-width: 0 !important; text-align: left; }
+.row-main::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
+.row-main:focus-visible { outline: none !important; }
+.row-main:focus-visible::after { outline: 2px solid #d6f249; outline-offset: 2px; }
+.name {
+  position: relative; z-index: 10; display: inline; text-align: left;
+  text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.35); text-underline-offset: 2px;
+}
+button.name { min-height: 0; min-width: 0; }
+.name::after { content: ""; position: absolute; inset: -6px -3px; }
+.name:hover { color: #fff; text-decoration-color: currentColor; }
+.svg-target > .band { fill-opacity: 0; pointer-events: all; transition: fill-opacity 160ms ease; }
+.svg-target:hover > .band, .svg-target:focus-visible > .band, .svg-target.lit > .band, .svg-target > .band-on { fill-opacity: 1; }
+.svg-target:focus, .svg-target:focus-visible { outline: none !important; }
+.svg-target:focus-visible > text { text-decoration: underline; text-underline-offset: 3px; }
+@media (pointer: coarse) {
+  button, select, summary, input { min-height: 44px; }
+  button { min-width: 44px; }
+}
+:root {
+  /* Sidebar width. The header uses it too, so the view switch starts at the stage. */
+  --side: clamp(300px, 27vw, 400px);
+}
+body {
+  margin: 0;
+  background: #16171d;
+  color: #f1f3f5;
+  font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+}
+
+/* First load. The shell is the app without data, so nothing that is already drawn may move. */
+.sk { background: rgb(255 255 255 / 0.08); fill: rgb(255 255 255 / 0.08); animation: sk-breathe 900ms ease-in-out 500ms infinite alternate; }
+.arrive, .arrive-view { animation: arrive 360ms ease-out both; }
+/* Data came with the page: it is there at first paint and must not fade in again. */
+.booted .arrive { animation: none; }
+/* The dots wait for the live app, so the intro plays once. */
+.shell .seed { animation: none; opacity: 0; }
+.arrive-late { animation: arrive 360ms ease-out 500ms both; }
+.seed { animation: seed 460ms cubic-bezier(0.22, 1.2, 0.36, 1) both; }
+@keyframes sk-breathe { to { opacity: 0.45; } }
+@keyframes arrive { from { opacity: 0; } }
+@keyframes seed { from { opacity: 0; transform: scale(0); } }
+
+/* The sidebar holds its own place while cards unfold (`hold` in Sidebar.tsx). */
+[data-page], [data-page] * { overflow-anchor: none; }
+
+/* Unfolding a layer, a shelf or a card in the sidebar, matching the canvas ease-out. */
+.unfold {
+  display: grid;
+  grid-template-rows: 0fr;
+  opacity: 0;
+  transition: grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+}
+.unfold[data-open] {
+  grid-template-rows: 1fr;
+  opacity: 1;
+}
+.unfold > .unfold-inner {
+  overflow: hidden;
+  min-height: 0;
+  transform: translateY(-12px);
+  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.unfold[data-open] > .unfold-inner {
+  transform: none;
+  /* Clips only while it moves, so focus rings and hover bands show in full. */
+  overflow: visible;
+  animation: unfold-clip 380ms;
+}
+@keyframes unfold-clip { from, to { overflow: hidden; } }
+.page-in { animation: page-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+
+/* The prerendered map has the wide layout. On a phone it would redraw, so it waits for the live app. */
+@media (max-width: 639px) { .shell main svg { visibility: hidden; } }
+
+/* A permalink opens on another state than the prerendered one, so show only the frame. */
+.deep .shell :is(nav, main, aside) > * { visibility: hidden; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+@tailwind components;
+@tailwind utilities;

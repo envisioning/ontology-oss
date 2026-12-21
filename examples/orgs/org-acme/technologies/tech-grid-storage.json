@@ -1,0 +1,7 @@
+{
+  "tech_id": "tech-grid-storage",
+  "title": "Long-Duration Grid Storage",
+  "relevance": "high",
+  "org_context": "On-site buffer to decouple factory peak loads from regional grid constraints.",
+  "last_checked_at": "2026-12-01T00:00:00Z"
+}

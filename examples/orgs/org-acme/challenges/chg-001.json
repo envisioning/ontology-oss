@@ -1,0 +1,11 @@
+{
+  "id": "chg-001",
+  "title": "Grid congestion delaying factory electrification",
+  "scope": "org-wide",
+  "description": "Regional distribution bottlenecks increase lead times for new electrified production lines.",
+  "evidence_urls": [
+    "https://acme-industrial.example/sustainability"
+  ],
+  "human_override": false,
+  "updated_at": "2026-12-01T00:00:00Z"
+}
