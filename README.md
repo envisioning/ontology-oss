@@ -28,6 +28,16 @@ Full documentation: **[envisioning.com/docs/ontology](https://www.envisioning.co
 
 ---
 
+## Get Started with Your Coding Agent
+
+Paste this into Claude Code, Codex, Cursor, or any agent that can run commands:
+
+```text
+Set up Envisioning Ontology on this computer. Clone https://github.com/envisioning/ontology-oss.git, run `pnpm install && pnpm build && pnpm demo`, and open http://127.0.0.1:4310 so I can explore the sample org across the Isometric, Radial, and Stack views. Then ask me for my organization's URL and help me scaffold `orgs/org-<slug>/` and wire the local MCP server.
+```
+
+---
+
 ## Quick Start (30-Second Demo)
 
 ```bash
