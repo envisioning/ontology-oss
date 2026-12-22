@@ -1,0 +1,7 @@
+questions:
+  - id: cq-assistant-access
+    category: opportunity
+    question: Which outside changes affect how people reach our research from an AI assistant?
+    required_entities: [challenge, technology, signal, implication]
+    min_verified_signals: 1
+    max_signal_age_days: 730

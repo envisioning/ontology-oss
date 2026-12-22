@@ -1,0 +1,27 @@
+{
+  "id": "sig-mcp-registry-growth",
+  "title": "The MCP registry nears two thousand servers",
+  "summary": "One year after launch, the maintainers of the Model Context Protocol report close to two thousand entries in the public server registry they opened in September 2025.",
+  "observed_at": "2025-11-25",
+  "tech_ids": [
+    "tech:agentic-ai-tool-using-systems-55c6d2f3-eb7a-4513-af4c-de92a43f07c4"
+  ],
+  "target_node_ids": [
+    "agent-standards"
+  ],
+  "sources": [
+    {
+      "url": "https://blog.modelcontextprotocol.io/posts/2025-11-25-first-mcp-anniversary/",
+      "title": "One Year of MCP: November 2025 Spec Release",
+      "excerpt": "the central index for all available MCP servers that now has close to two thousand entries since its announcement in September",
+      "http_status": 200,
+      "reachability": "reachable",
+      "evidence_seen": true,
+      "verdict": "supports",
+      "checked_at": "2026-12-22T00:00:00Z"
+    }
+  ],
+  "grounding": "verified",
+  "grounding_rationale": "The quoted sentence is on the page of the protocol maintainers.",
+  "grounding_override": null
+}

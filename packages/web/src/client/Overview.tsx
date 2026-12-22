@@ -139,20 +139,20 @@ export function Overview({ model, loading, expansion, onList }: OverviewProps) {
                 key={t.id}
                 className="px-3 md:px-2.5 py-2.5 md:py-2 rounded-lg md:rounded border border-white/10 bg-[#1e1f27] space-y-1"
               >
-                <div className="flex items-center justify-between gap-2 text-[10px] uppercase tracking-wider text-white/55">
+                <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-white/65">
                   <span>{sentenceCase(t.direction)}</span>
                   <span className="font-mono">{t.horizon}</span>
                 </div>
                 <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/50">Signal: </span>
+                  <span className="text-white/65">Signal: </span>
                   <Name to={t.signal} />
                 </p>
                 <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/50">↳ Tech: </span>
+                  <span className="text-white/65">↳ Tech: </span>
                   <Name to={t.tech} />
                 </p>
                 <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/50">↳ Challenge: </span>
+                  <span className="text-white/65">↳ Challenge: </span>
                   <Name to={t.challenge} />
                 </p>
                 <p className="text-[11px] leading-snug text-white/65 line-clamp-2 pt-0.5">{t.summary}</p>

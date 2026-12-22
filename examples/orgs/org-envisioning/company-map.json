@@ -1,0 +1,505 @@
+{
+  "as_of": "2026-12-22",
+  "nodes": [
+    {
+      "id": "signals",
+      "class": "offering",
+      "type": "software",
+      "title": "Signals",
+      "summary": "A research platform that asks several AI models the same question and checks each claim against its source.",
+      "part_of": null,
+      "weight": 5,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/signals",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/signals",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "open-research",
+      "class": "offering",
+      "type": "publication",
+      "title": "Open research",
+      "summary": "Entries on emerging technologies, each with a dated readiness level and its sources.",
+      "part_of": null,
+      "weight": 5,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/research",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/research",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "ontology",
+      "class": "offering",
+      "type": "service",
+      "title": "Ontology",
+      "summary": "A map of one organization, linked to technology research and outside signals.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/ontology",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/ontology",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "hindsight",
+      "class": "offering",
+      "type": "publication",
+      "title": "Hindsight",
+      "summary": "Published forecasts graded against what happened, the misses included.",
+      "part_of": null,
+      "weight": 3,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/hindsight",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/hindsight",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "capability-benchmarks",
+      "class": "offering",
+      "type": "publication",
+      "title": "Capability benchmarks",
+      "summary": "Scores for how well a country or an organization can act on change.",
+      "part_of": null,
+      "weight": 3,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/capability",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/capability",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "innovation-teams",
+      "class": "customer",
+      "type": "segment",
+      "title": "Innovation and strategy teams",
+      "summary": "Teams that decide which technologies their organization acts on.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/ontology",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/ontology",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "public-institutions",
+      "class": "customer",
+      "type": "segment",
+      "title": "Public institutions",
+      "summary": "Governments and multilateral organizations that plan for technological change.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/about",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/about",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "ai-assistants",
+      "class": "channel",
+      "type": "direct",
+      "title": "AI assistants",
+      "summary": "People read the open research from their own assistant through a public MCP server.",
+      "part_of": null,
+      "weight": 3,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/research",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/research",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "website",
+      "class": "channel",
+      "type": "owned-media",
+      "title": "envisioning.com",
+      "summary": "The site that carries the open research, the benchmarks and the published method.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "source-checking",
+      "class": "capability",
+      "type": "research",
+      "title": "Source checking",
+      "summary": "Reads the source behind a claim and marks the claim verified or rejected, with the reason.",
+      "part_of": null,
+      "weight": 5,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/signals",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/signals",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "technology-dating",
+      "class": "capability",
+      "type": "research",
+      "title": "Technology readiness assessment",
+      "summary": "Gives each technology a readiness level from 1 to 9, with a date.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/research",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/research",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "multi-model-research",
+      "class": "process",
+      "type": "core-process",
+      "title": "Multi-model research",
+      "summary": "Several models answer at the same time. The points they share are merged, then checked.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/signals",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/signals",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "forecast-grading",
+      "class": "process",
+      "type": "support-process",
+      "title": "Forecast grading",
+      "summary": "Grades published forecasts as hit, partial or miss.",
+      "part_of": null,
+      "weight": 2,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/hindsight",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/hindsight",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "research-area",
+      "class": "resource",
+      "type": "area",
+      "title": "Research",
+      "summary": "Maintains the technology entries, the benchmarks and the method.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/about",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/about",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "software-area",
+      "class": "resource",
+      "type": "area",
+      "title": "Software",
+      "summary": "Builds and runs Signals and the ontology viewer.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/about",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/about",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "technology-registry",
+      "class": "resource",
+      "type": "data",
+      "title": "Technology registry",
+      "summary": "The canonical list of technologies that the research and the maps refer to.",
+      "part_of": null,
+      "weight": 5,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/technologies",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/technologies",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "mcp-server",
+      "class": "resource",
+      "type": "technology",
+      "title": "Public MCP server",
+      "summary": "Lets an AI assistant search and read the open research without an account.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/research",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/research",
+          "title": "Envisioning"
+        }
+      ]
+    },
+    {
+      "id": "agent-standards",
+      "class": "context",
+      "type": "tech-market",
+      "title": "Agent standards",
+      "summary": "Open protocols that decide how an AI assistant reaches outside data.",
+      "part_of": null,
+      "weight": 4,
+      "visibility": "public",
+      "status": "draft",
+      "verified_date": "2026-12-22",
+      "url": "https://www.envisioning.com/vocab/mcp",
+      "sources": [
+        {
+          "url": "https://www.envisioning.com/vocab/mcp",
+          "title": "Envisioning"
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "from": "signals",
+      "to": "innovation-teams",
+      "type": "serves",
+      "weight": 3
+    },
+    {
+      "from": "ontology",
+      "to": "innovation-teams",
+      "type": "serves",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "innovation-teams",
+      "type": "serves",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "public-institutions",
+      "type": "serves",
+      "weight": 3
+    },
+    {
+      "from": "capability-benchmarks",
+      "to": "public-institutions",
+      "type": "serves",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "website",
+      "type": "sells_through",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "ai-assistants",
+      "type": "sells_through",
+      "weight": 3
+    },
+    {
+      "from": "hindsight",
+      "to": "website",
+      "type": "sells_through",
+      "weight": 3
+    },
+    {
+      "from": "capability-benchmarks",
+      "to": "website",
+      "type": "sells_through",
+      "weight": 3
+    },
+    {
+      "from": "signals",
+      "to": "multi-model-research",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "signals",
+      "to": "source-checking",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "technology-dating",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "hindsight",
+      "to": "forecast-grading",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "capability-benchmarks",
+      "to": "source-checking",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "multi-model-research",
+      "to": "source-checking",
+      "type": "made_with",
+      "weight": 3
+    },
+    {
+      "from": "ontology",
+      "to": "technology-registry",
+      "type": "uses",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "technology-registry",
+      "type": "uses",
+      "weight": 3
+    },
+    {
+      "from": "open-research",
+      "to": "mcp-server",
+      "type": "uses",
+      "weight": 3
+    },
+    {
+      "from": "technology-dating",
+      "to": "technology-registry",
+      "type": "uses",
+      "weight": 3
+    },
+    {
+      "from": "ai-assistants",
+      "to": "agent-standards",
+      "type": "constrained_by",
+      "weight": 3
+    },
+    {
+      "from": "mcp-server",
+      "to": "agent-standards",
+      "type": "constrained_by",
+      "weight": 3
+    },
+    {
+      "from": "forecast-grading",
+      "to": "multi-model-research",
+      "type": "feeds",
+      "weight": 3
+    },
+    {
+      "from": "source-checking",
+      "to": "research-area",
+      "type": "performed_by",
+      "weight": 3
+    },
+    {
+      "from": "technology-dating",
+      "to": "research-area",
+      "type": "performed_by",
+      "weight": 3
+    },
+    {
+      "from": "forecast-grading",
+      "to": "research-area",
+      "type": "performed_by",
+      "weight": 3
+    },
+    {
+      "from": "multi-model-research",
+      "to": "software-area",
+      "type": "performed_by",
+      "weight": 3
+    }
+  ]
+}

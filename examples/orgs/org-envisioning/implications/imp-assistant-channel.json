@@ -1,0 +1,15 @@
+{
+  "id": "imp-assistant-channel",
+  "signal_id": "sig-mcp-registry-growth",
+  "tech_id": "tech:agentic-ai-tool-using-systems-55c6d2f3-eb7a-4513-af4c-de92a43f07c4",
+  "challenge_id": "chg-assistant-access",
+  "target_node_ids": [
+    "ai-assistants",
+    "mcp-server"
+  ],
+  "direction": "opportunity",
+  "impact_summary": "One open protocol reaches many assistants, so a single public server can carry the open research to all of them.",
+  "time_horizon": "0-12m",
+  "confidence": "medium",
+  "status": "accepted"
+}
