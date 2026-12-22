@@ -1,0 +1,10 @@
+{
+  "id": "chg-assistant-access",
+  "title": "Reach readers who work inside an AI assistant",
+  "scope": "org-wide",
+  "description": "People ask an assistant before they open a website. The open research has to be readable, with its sources, from the tools they already use.",
+  "priority": "high",
+  "status": "hypothesis",
+  "origin": "outside_in",
+  "human_override": null
+}

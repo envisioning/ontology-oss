@@ -1,0 +1,9 @@
+{
+  "tech_id": "tech:semantic-knowledge-graphs-9e56301c-9c1e-426a-a562-fd2dc4fbc1aa",
+  "relevance": "high",
+  "discovery_hop": "direct",
+  "org_context": "The ontology links an organization, its technologies and outside signals in one graph.",
+  "status": "active",
+  "posture": "invest",
+  "last_scanned_at": null
+}

@@ -1,9 +1,17 @@
 import os from "node:os";
 import path from "node:path";
 
+/**
+ * A relative path starts at the folder the person ran the command in. `pnpm --filter` changes the
+ * working folder to the package, and keeps the first one in INIT_CWD.
+ */
+function resolveFromCaller(dir: string): string {
+  return path.resolve(process.env.INIT_CWD ?? process.cwd(), dir);
+}
+
 export function resolveHomeDir(homeOverride?: string): string {
-  if (homeOverride) return path.resolve(homeOverride);
-  if (process.env.SIGNALS_HOME) return path.resolve(process.env.SIGNALS_HOME);
+  if (homeOverride) return resolveFromCaller(homeOverride);
+  if (process.env.SIGNALS_HOME) return resolveFromCaller(process.env.SIGNALS_HOME);
   return path.join(os.homedir(), ".signals-ontology");
 }
 

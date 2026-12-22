@@ -1,0 +1,35 @@
+{
+  "id": "prop-registry-discovery",
+  "skill": "discover-signals",
+  "model": "sample",
+  "origin": "outside_in",
+  "created_at": "2026-12-22T00:00:00Z",
+  "rationale": "A sample proposal. Accept, edit or dismiss it to see how review works.",
+  "status": "pending",
+  "items": [
+    {
+      "item_id": "item-1",
+      "op": "add",
+      "entity_type": "implication",
+      "path": "implications/imp-registry-discovery.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "imp-registry-discovery",
+        "signal_id": "sig-mcp-registry-growth",
+        "tech_id": "tech:agentic-ai-tool-using-systems-55c6d2f3-eb7a-4513-af4c-de92a43f07c4",
+        "challenge_id": "chg-assistant-access",
+        "target_node_ids": [
+          "open-research"
+        ],
+        "direction": "threat",
+        "impact_summary": "With close to two thousand servers listed, readers may not find the open research unless it is easy to recognize in the registry.",
+        "time_horizon": "0-12m",
+        "confidence": "low",
+        "status": "proposed"
+      }
+    }
+  ]
+}

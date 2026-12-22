@@ -1,16 +1,11 @@
 {
-  "exported_at": "2026-12-01T00:00:00Z",
-  "count": 2,
+  "exported_at": "2026-12-22T00:00:00Z",
+  "count": 1,
   "connections": [
     {
-      "source_id": "tech-agentic-workflows",
-      "target_id": "tech-digital-twins",
-      "weight": 0.84
-    },
-    {
-      "source_id": "tech-digital-twins",
-      "target_id": "tech-grid-storage",
-      "weight": 0.72
+      "source_tech_id": "tech:agentic-orchestration-frameworks-2e8319fb-172b-4552-9387-ed4b1478438f",
+      "target_tech_id": "tech:agentic-ai-tool-using-systems-55c6d2f3-eb7a-4513-af4c-de92a43f07c4",
+      "score": 0.784736
     }
   ]
 }

@@ -1,0 +1,9 @@
+{
+  "tech_id": "tech:agentic-orchestration-frameworks-2e8319fb-172b-4552-9387-ed4b1478438f",
+  "relevance": "medium",
+  "discovery_hop": "direct",
+  "org_context": "Signals runs several models on one question and merges their answers.",
+  "status": "active",
+  "posture": "internalize",
+  "last_scanned_at": null
+}

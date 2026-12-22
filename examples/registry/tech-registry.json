@@ -1,45 +1,43 @@
 {
-  "exported_at": "2026-12-01T00:00:00Z",
+  "exported_at": "2026-12-22T00:00:00Z",
+  "source": "www.envisioning.com/technologies",
   "count": 3,
   "technologies": [
     {
-      "id": "tech-agentic-workflows",
-      "original_id": "tech-agentic-workflows",
-      "title": "Autonomous Agentic Workflows",
-      "summary": "Multi-step AI agents that plan, call tools, and verify outputs with human-in-the-loop checkpoints.",
-      "description": "Software systems that orchestrate tool-using language models across enterprise workflows.",
-      "collection_id": "col-ai",
-      "collection_label": "Artificial Intelligence",
-      "metric1": 7,
-      "metric2": 8,
-      "metric3": 9,
-      "sources": []
-    },
-    {
-      "id": "tech-grid-storage",
-      "original_id": "tech-grid-storage",
-      "title": "Long-Duration Grid Storage",
-      "summary": "Multi-day utility-scale energy storage balancing intermittent renewable generation.",
-      "description": "Iron-air, thermal, and flow battery systems enabling resilient industrial power.",
-      "collection_id": "col-energy",
-      "collection_label": "Energy & Climate",
+      "id": "tech:agentic-ai-tool-using-systems-55c6d2f3-eb7a-4513-af4c-de92a43f07c4",
+      "original_id": "usa__agentic-ai-frameworks",
+      "title": "Agentic AI & Tool-Using Systems",
+      "summary": "AI agents that autonomously plan, use tools, browse the web, write code, and execute multi-step workflows are moving from demos to production deployment via frameworks like MCP, LangChain, and enterprise platforms.",
+      "description": "Agentic AI systems go beyond single-turn question answering to maintain persistent goals, use external tools, and execute complex multi-step workflows autonomously. Anthropic's Model Context Protocol (MCP) has become a de facto standard for agent-tool interaction. Enterprise platforms from AWS, Microsoft, and Google now offer managed agent infrastructure. These systems can research topics, draft documents, manage calendars, execute code, and coordinate with other agents.\n\nThe shift from 'AI as oracle' to 'AI as worker' represents a fundamental change in how organizations deploy AI. Instead of answering questions, agents complete tasks: handling customer service escalations, processing insurance claims, managing supply chains, and conducting market research end-to-end. The economic potential is vast: agents can work 24/7, scale instantly, and learn from every interaction.\n\nThe US is the epicenter of agentic AI development, with the leading frameworks, model providers, and enterprise adopters all headquartered in Silicon Valley and Seattle. The risk is that agent capabilities outpace safety and oversight mechanisms. Autonomous systems that can take real-world actions create liability and security challenges that regulation hasn't yet addressed.",
+      "collection_id": "software",
+      "collection_label": null,
       "metric1": 6,
-      "metric2": 7,
-      "metric3": 8,
-      "sources": []
+      "metric2": 5,
+      "metric3": 5
     },
     {
-      "id": "tech-digital-twins",
-      "original_id": "tech-digital-twins",
-      "title": "Operational Digital Twins",
-      "summary": "Real-time virtual replicas of physical assets and supply chains for simulation and forecasting.",
-      "description": "Graph-backed operational models synchronized with telemetry and external signals.",
-      "collection_id": "col-compute",
-      "collection_label": "Computing & Simulation",
-      "metric1": 8,
-      "metric2": 8,
-      "metric3": 7,
-      "sources": []
+      "id": "tech:agentic-orchestration-frameworks-2e8319fb-172b-4552-9387-ed4b1478438f",
+      "original_id": "agentic-orchestration-frameworks",
+      "title": "Agentic Orchestration Frameworks",
+      "summary": "Infrastructure for coordinating multiple AI agents across complex workflows and task delegation",
+      "description": "Agentic orchestration frameworks provide the infrastructure and tooling needed to coordinate multiple AI agents that can use tools, access APIs, and perform complex tasks, managing their interactions, memory, task delegation, and safety according to high-level workflows and policies. These systems enable composition of complex processes from modular AI services, where different agents handle different aspects of a task and coordinate through the orchestration layer.\n\nThis innovation addresses the challenge of scaling AI capabilities beyond single-agent systems, enabling complex workflows that require multiple steps, different types of expertise, or parallel processing. By providing orchestration infrastructure, these frameworks make it possible to build sophisticated AI systems that can handle complex, multi-step tasks like research, software development, or business operations. Companies and platforms are developing these capabilities, with frameworks like LangGraph, AutoGPT, and various enterprise platforms enabling agentic workflows.\n\nThe technology is becoming essential infrastructure for deploying AI in complex applications where single agents are insufficient. As AI agents become more capable and tool-using becomes standard, orchestration frameworks provide the coordination layer needed to compose agents into effective systems. However, the technology faces challenges including ensuring reliability, managing agent interactions, preventing errors from propagating, and maintaining safety and control as systems become more autonomous.",
+      "collection_id": "software",
+      "collection_label": null,
+      "metric1": 6,
+      "metric2": 5,
+      "metric3": 5
+    },
+    {
+      "id": "tech:semantic-knowledge-graphs-9e56301c-9c1e-426a-a562-fd2dc4fbc1aa",
+      "original_id": "semantic-knowledge-graphs",
+      "title": "Semantic Knowledge Graphs",
+      "summary": "Interconnected data structures for deep contextual discovery.",
+      "description": "Semantic knowledge graphs represent a fundamental shift in how information systems organize and retrieve data, moving beyond traditional keyword-based search to capture the rich web of relationships between concepts, entities, and events. Unlike conventional databases that store information in rigid tables or simple hierarchies, these advanced data structures model knowledge as interconnected nodes and edges, where each connection carries semantic meaning. The underlying architecture relies on graph databases and ontologies, which are formal representations of knowledge domains that define entities, their attributes, and the relationships between them. Through technologies like RDF (Resource Description Framework) and OWL (Web Ontology Language), semantic knowledge graphs can represent complex relationships such as \"authored by,\" \"influenced,\" or \"contemporaneous with,\" enabling systems to understand not just what information exists, but how different pieces of knowledge relate to one another in meaningful ways.\n\nFor libraries, archives, and research institutions, semantic knowledge graphs address a critical challenge: the difficulty of discovering relevant materials when users don't know exactly what they're looking for or when valuable connections span multiple collections and formats. Traditional catalog systems require users to know specific keywords, subject headings, or classification codes, often missing materials that are conceptually related but described differently. Semantic knowledge graphs overcome these limitations by enabling reasoning capabilities: the ability to infer new connections based on existing relationships and rules. When a researcher queries about a historical event, the system can automatically surface related correspondence, contemporaneous publications, influenced works, and biographical information about key figures, even if these materials were cataloged separately or described using different terminology. This technology also supports natural language queries, allowing users to ask questions in conversational terms rather than mastering complex search syntax or controlled vocabularies.\n\nResearch institutions and national libraries are increasingly deploying semantic knowledge graph technologies to enhance discovery across their collections. These systems excel at cross-collection search, where materials from manuscripts, photographs, oral histories, and published works can be explored through their conceptual relationships rather than their physical or format-based organization. Early implementations demonstrate particular value in specialized domains like biographical research, where the technology can automatically link individuals to their works, correspondences, institutional affiliations, and social networks across time. As digital humanities scholarship increasingly relies on computational methods to identify patterns and connections across large corpora, semantic knowledge graphs provide the foundational infrastructure for this work. Looking forward, these systems are expected to integrate more sophisticated machine learning capabilities, automatically extracting and validating relationships from unstructured text while maintaining the scholarly rigor and provenance tracking essential to archival practice.",
+      "collection_id": "software",
+      "collection_label": "Software",
+      "metric1": 7,
+      "metric2": 4,
+      "metric3": 4
     }
   ]
 }

@@ -15,6 +15,10 @@ An open-source, Git-backed organizational ontology engine and 3-view visualizati
 
 ---
 
+Full documentation: **[envisioning.com/docs/ontology](https://www.envisioning.com/docs/ontology)**
+
+---
+
 ## Three Views, One Model
 
 | Radial View | Stack View |
@@ -32,7 +36,7 @@ pnpm build
 pnpm demo
 ```
 
-Open [http://127.0.0.1:4310](http://127.0.0.1:4310) to explore the included sample organization (`examples/orgs/org-acme`) across all three views.
+Open [http://127.0.0.1:4310](http://127.0.0.1:4310) to explore the included sample organization (`examples/orgs/org-envisioning`) across all three views.
 
 ---
 
@@ -78,9 +82,9 @@ You can copy `examples/` as a starting template and edit the JSON/YAML files dir
 | **L1** | **Strategic Intent** | *The "Why"* — objectives (`competency-questions.yaml`) & KPIs (`measures.jsonl`) |
 | **L2** | **Human & Governance** | *The "Who"* — people, areas, agents, process load |
 | **L3** | **Capabilities & Offerings** | *The "What & How"* — offerings, services, capabilities, processes |
-| **L4** | **Resources, Systems & Tech** | *The "With What"* — internal stack, data assets, tracked technologies |
+| **L4** | **Resources, Systems & Tech** | *The "With What"* — internal stack, data assets |
 | **L5** | **Customers & Revenue** | *The "For Whom"* — segments, client orgs, engagements |
-| **L6** | **Market & Ecosystem** | *The "Outside World"* — channels, competitors, macro context |
+| **L6** | **Market & Ecosystem** | *The "Outside World"* — channels, other players, tracked technologies, macro context |
 
 ---
 
@@ -91,13 +95,14 @@ You can copy `examples/` as a starting template and edit the JSON/YAML files dir
 pnpm build && pnpm check && pnpm test
 
 # Validate an org repo
-SIGNALS_HOME=./examples pnpm cli validate acme
+SIGNALS_HOME=./examples pnpm cli validate envisioning
 
 # Detect gaps (missing baselines, stale measures, unanchored nodes)
-SIGNALS_HOME=./examples pnpm cli detect-gaps acme
+SIGNALS_HOME=./examples pnpm cli detect-gaps envisioning
 
 # Start the local stdio MCP server for Claude / Cursor / internal agents
-SIGNALS_HOME=./examples pnpm mcp
+# (--silent keeps pnpm's own output out of the protocol)
+SIGNALS_HOME=./examples pnpm --silent mcp
 ```
 
 ### MCP Tools (`packages/mcp`)

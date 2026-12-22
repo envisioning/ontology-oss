@@ -1,0 +1,11 @@
+{
+  "id": "org:envisioning",
+  "name": "Envisioning",
+  "url": "https://www.envisioning.com",
+  "locale": "en",
+  "sector": "research",
+  "summary": "A research institute that studies how institutions adapt to technological change. It publishes open technology research, runs capability benchmarks and builds Signals, a research platform.",
+  "inferred_assumptions": [],
+  "sensitivity_policy": "public_only",
+  "updated_at": "2026-12-22T00:00:00Z"
+}
