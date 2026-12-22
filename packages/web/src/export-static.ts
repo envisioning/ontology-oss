@@ -9,7 +9,7 @@ const orgFlagIdx = process.argv.indexOf("--org");
 const cliOrgSlug =
   orgFlagIdx !== -1 && process.argv[orgFlagIdx + 1] ? process.argv[orgFlagIdx + 1] : undefined;
 const slug = cliOrgSlug || process.env.ORG_SLUG || process.env.STATIC_ORG_SLUG || "envisioning";
-const outDir = process.env.VITE_OUT_DIR || "/Users/mz/Dev/Envisioning/labs/site/ontology";
+const outDir = process.env.VITE_OUT_DIR || "public";
 
 const full = buildOrgGraphPayload(homeDir, slug);
 if (!full) {

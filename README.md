@@ -15,6 +15,10 @@ An open-source, Git-backed organizational ontology engine and 3-view visualizati
 
 ---
 
+Full documentation: **[envisioning.com/docs/ontology](https://www.envisioning.com/docs/ontology)**
+
+---
+
 ## Three Views, One Model
 
 | Radial View | Stack View |
@@ -97,7 +101,8 @@ SIGNALS_HOME=./examples pnpm cli validate envisioning
 SIGNALS_HOME=./examples pnpm cli detect-gaps envisioning
 
 # Start the local stdio MCP server for Claude / Cursor / internal agents
-SIGNALS_HOME=./examples pnpm mcp
+# (--silent keeps pnpm's own output out of the protocol)
+SIGNALS_HOME=./examples pnpm --silent mcp
 ```
 
 ### MCP Tools (`packages/mcp`)
