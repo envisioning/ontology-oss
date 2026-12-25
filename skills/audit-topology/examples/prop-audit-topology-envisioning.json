@@ -1,0 +1,469 @@
+{
+  "id": "prop-audit-topology-2026-12-25",
+  "skill": "audit-topology",
+  "model": "deterministic-scanner-v0",
+  "origin": "inside_out",
+  "created_at": "2026-12-25T11:09:10.381Z",
+  "rationale": "Discovered 15 third-party vendors across 34 local repositories (env var names & deploy configs only; no secret values read).",
+  "status": "pending",
+  "items": [
+    {
+      "item_id": "item-1",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/cloudflare.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-cloudflare",
+        "title": "Cloudflare",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 8,
+        "repos": [
+          "build",
+          "core-web",
+          "event-bff",
+          "labs",
+          "ncb",
+          "radar-shot",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "config:wrangler.jsonc",
+          "env:CLOUDFLARE_TURNSTILE_SECRET_KEY",
+          "env:NEXT_PUBLIC_CLOUDFLARE_TURNSTILE_SITE_KEY",
+          "env:NEXT_PUBLIC_TURNSTILE_SITE_KEY",
+          "env:TURNSTILE_SECRET_KEY"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-2",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/supabase.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-supabase",
+        "title": "Supabase",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 7,
+        "repos": [
+          "core-oss",
+          "core-web",
+          "event-bff",
+          "hindsight",
+          "hobb",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "env:NEXT_PUBLIC_SUPABASE_ANON_KEY",
+          "env:NEXT_PUBLIC_SUPABASE_ANON_KEY_CMS",
+          "env:NEXT_PUBLIC_SUPABASE_ANON_KEY_COMMERCE",
+          "env:NEXT_PUBLIC_SUPABASE_ANON_KEY_CRM",
+          "env:NEXT_PUBLIC_SUPABASE_ANON_KEY_WEBSITE_ACCOUNTS",
+          "env:NEXT_PUBLIC_SUPABASE_URL",
+          "env:NEXT_PUBLIC_SUPABASE_URL_CMS",
+          "env:NEXT_PUBLIC_SUPABASE_URL_COMMERCE",
+          "env:NEXT_PUBLIC_SUPABASE_URL_CRM",
+          "env:NEXT_PUBLIC_SUPABASE_URL_WEBSITE_ACCOUNTS",
+          "env:SUPABASE_ANON_KEY_CMS",
+          "env:SUPABASE_SERVICE_ROLE_KEY",
+          "env:SUPABASE_SERVICE_ROLE_KEY_CMS",
+          "env:SUPABASE_SERVICE_ROLE_KEY_COMMERCE",
+          "env:SUPABASE_SERVICE_ROLE_KEY_CRM",
+          "env:SUPABASE_SERVICE_ROLE_KEY_WEBSITE_ACCOUNTS",
+          "env:SUPABASE_URL_CMS"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-3",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/vercel.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-vercel",
+        "title": "Vercel",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 7,
+        "repos": [
+          "build",
+          "core-web",
+          "event-bff",
+          "factory",
+          "ncb",
+          "research-oss",
+          "www"
+        ],
+        "signals": [
+          "config:vercel.json",
+          "env:VERCEL_OIDC_TOKEN",
+          "env:VERCEL_PROJECT_ID",
+          "env:VERCEL_SANDBOX_RUNTIME",
+          "env:VERCEL_SANDBOX_TIMEOUT_MS",
+          "env:VERCEL_SANDBOX_VCPUS",
+          "env:VERCEL_TEAM_ID"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-4",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/openrouter.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-openrouter",
+        "title": "OpenRouter",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 5,
+        "repos": [
+          "core-web",
+          "hindsight",
+          "hobb",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "env:OPENROUTER_API_KEY",
+          "env:OPENROUTER_NANO_BANANA_PRO",
+          "env:OPENROUTER_SCAN_CREATE"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-5",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/cloudinary.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-cloudinary",
+        "title": "Cloudinary",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 4,
+        "repos": [
+          "core-web",
+          "hobb",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "env:CLOUDINARY_API_KEY",
+          "env:CLOUDINARY_API_SECRET",
+          "env:CLOUDINARY_ARTIFACT_PREFIX",
+          "env:CLOUDINARY_CLOUD_NAME",
+          "env:NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-6",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/slack.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-slack",
+        "title": "Slack",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 4,
+        "repos": [
+          "core-web",
+          "event-bff",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "env:SLACK_FEEDBACK_WEBHOOK_URL",
+          "env:SLACK_NEWSLETTER_WEBHOOK_URL",
+          "env:SLACK_NOTIFY_VIEWS",
+          "env:SLACK_PRICING_WEBHOOK_URL",
+          "env:SLACK_SIGNAL_SCAN_WEBHOOK_URL",
+          "env:SLACK_SUPPORT_CASES_WEBHOOK_URL",
+          "env:SLACK_WEBHOOK_URL"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-7",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/postmark.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-postmark",
+        "title": "Postmark",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 3,
+        "repos": [
+          "core-web",
+          "research",
+          "www"
+        ],
+        "signals": [
+          "env:NEWSLETTER_POSTMARK_API_KEY",
+          "env:NEWSLETTER_POSTMARK_STREAM",
+          "env:NEWSLETTER_POSTMARK_WEBHOOK_TOKEN",
+          "env:POSTMARK_ACCOUNT_TOKEN",
+          "env:POSTMARK_API_KEY",
+          "env:POSTMARK_SERVER_TOKEN"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-8",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/ai-gateway.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-ai-gateway",
+        "title": "AI Gateway",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 2,
+        "repos": [
+          "ncb",
+          "signals-agent"
+        ],
+        "signals": [
+          "env:AI_GATEWAY_API_KEY"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-9",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/google-gemini.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-google-gemini",
+        "title": "Google / Gemini",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 2,
+        "repos": [
+          "core-web",
+          "event-bff"
+        ],
+        "signals": [
+          "env:GOOGLE_CLIENT_ID",
+          "env:GOOGLE_CLIENT_SECRET",
+          "env:GOOGLE_REDIRECT_URI",
+          "env:NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-10",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/aisa.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-aisa",
+        "title": "Aisa",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "core-web"
+        ],
+        "signals": [
+          "env:AISA_API_KEY"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-11",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/datocms.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-datocms",
+        "title": "DatoCMS",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "event-bff"
+        ],
+        "signals": [
+          "env:DATOCMS_API_TOKEN"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-12",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/github.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-github",
+        "title": "GitHub",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "core-web"
+        ],
+        "signals": [
+          "env:GITHUB_APP_ID",
+          "env:GITHUB_APP_INSTALLATION_ID",
+          "env:GITHUB_APP_PRIVATE_KEY",
+          "env:GITHUB_WEBHOOK_SECRET"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-13",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/openai.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-openai",
+        "title": "OpenAI",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "research"
+        ],
+        "signals": [
+          "env:OPENAI_API_KEY"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-14",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/posthog.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-posthog",
+        "title": "PostHog",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "core-web"
+        ],
+        "signals": [
+          "env:POSTHOG_API_URL",
+          "env:POSTHOG_PERSONAL_API_KEY",
+          "env:POSTHOG_PROJECT_ID",
+          "env:POSTHOG_SIGNALS_EVENT_DICTIONARY_VERSION"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    },
+    {
+      "item_id": "item-15",
+      "op": "add",
+      "entity_type": "vendor_dependency",
+      "path": "dependencies/stripe.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "vendor-stripe",
+        "title": "Stripe",
+        "class": "resource",
+        "type": "third_party_vendor",
+        "repo_count": 1,
+        "repos": [
+          "core-web"
+        ],
+        "signals": [
+          "env:STRIPE_SECRET_KEY",
+          "env:STRIPE_WEBHOOK_SECRET"
+        ],
+        "verified_date": "2026-12-25"
+      }
+    }
+  ],
+  "candidate_invariants": [
+    {
+      "invariant": "service-role-blast-radius",
+      "severity": "high",
+      "summary": "SUPABASE_SERVICE_ROLE_KEY referenced across 7 repos (core-oss, core-web, event-bff, hindsight, hobb, research, www). Restrict to server-side BFF/worker repos."
+    },
+    {
+      "invariant": "llm-spend-containment",
+      "severity": "high",
+      "summary": "Direct LLM provider keys (OpenRouter, OpenAI) present across 5 repos. Route through a single metered AI Gateway with per-repo spend caps."
+    }
+  ]
+}
