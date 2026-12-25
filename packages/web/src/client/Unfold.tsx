@@ -1,41 +1,24 @@
-import { type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { MOVE_MS, usePresence } from "./motion";
 
-/** Smoothly unfolds and folds a subsection in place, matching the canvas ease-out. */
+/** Unfolds and folds a subsection in place, on the same spring as the canvas. */
 export function Unfold({ open, children }: { open: boolean; children: ReactNode }) {
-  const [mounted, setMounted] = useState(open);
+  const here = usePresence(open, MOVE_MS);
   const [expanded, setExpanded] = useState(open);
   const lastChildren = useRef(children);
+  const box = useRef<HTMLDivElement>(null);
   if (open) lastChildren.current = children;
 
-  useEffect(() => {
-    if (open) {
-      setMounted(true);
-      let raf2 = 0;
-      const raf1 = requestAnimationFrame(() => {
-        raf2 = requestAnimationFrame(() => setExpanded(true));
-      });
-      return () => {
-        cancelAnimationFrame(raf1);
-        cancelAnimationFrame(raf2);
-      };
-    }
-    setExpanded(false);
-    const timer = window.setTimeout(() => setMounted(false), 400);
-    return () => window.clearTimeout(timer);
+  // Reading the size makes the browser see it folded, so it moves in the same frame as the press.
+  useLayoutEffect(() => {
+    if (open) box.current?.getBoundingClientRect();
+    setExpanded(open);
   }, [open]);
 
   return (
-    <div
-      className="unfold"
-      data-open={expanded ? "" : undefined}
-      onTransitionEnd={(e) => {
-        if (!open && e.target === e.currentTarget && e.propertyName === "grid-template-rows") {
-          setMounted(false);
-        }
-      }}
-    >
+    <div ref={box} className="unfold" data-open={expanded ? "" : undefined}>
       <div className="unfold-inner" inert={!open}>
-        {open ? children : mounted ? lastChildren.current : null}
+        {open ? children : here ? lastChildren.current : null}
       </div>
     </div>
   );

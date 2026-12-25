@@ -38,8 +38,6 @@ export type RadialAtlasNode = {
 	anchorRing?: boolean;
 	/** Draw the dot as a ring, for an item that is not verified. */
 	hollow?: boolean;
-	/** Draw a diamond in place of a dot. */
-	diamond?: boolean;
 	/** Optional subgroup code (a cluster inside the node's primary group). */
 	sub?: string;
 };
@@ -149,6 +147,8 @@ export type RadialAtlasProps<N extends RadialAtlasNode = RadialAtlasNode> = {
 	title: string;
 	subtitle: string;
 	searchPlaceholder: string;
+	/** Gives the words of the atlas itself in the language of the app; `{name}` takes a value */
+	translate?: (text: string, vars?: Record<string, string | number>) => string;
 	canvasAriaLabel: string;
 	/** Named branch pills (and outer compass labels). */
 	branches?: RadialAtlasBranch[];
@@ -211,14 +211,23 @@ export type RadialAtlasProps<N extends RadialAtlasNode = RadialAtlasNode> = {
 	controlledPinnedSlug?: string | null;
 	/** Nodes to mark on the canvas from outside (hover in a list), without moving focus. */
 	litSlugs?: readonly string[];
+	/** Something with no dot of its own, such as an open signal: it stands in the centre, with a line to each lit node. Its name. */
+	litFrom?: string | null;
 	/** Optional external group code to zoom into (two-way sidebar sync). */
 	controlledGroup?: string | null;
 	/** Fill the viewport height below the site nav. */
 	fullViewport?: boolean;
 	/** Hide the built-in right detail sidebar so the radial canvas fills 100% of its container. */
 	hideSidebar?: boolean;
+	/** Its own title, search and fullscreen button, with their keys. Off when the app has them. */
+	topBar?: boolean;
 	/** Window-level keyboard shortcuts. Turn off while the atlas is mounted but hidden. */
 	shortcuts?: boolean;
+	/** Nothing moves while the atlas is mounted but hidden: it is where it has to be when it shows again. */
+	paused?: boolean;
 	/** Render the right-hand detail sidebar. */
 	renderSidebar?: (ctx: RadialAtlasSidebarContext<N>) => ReactNode;
 };
+
+/** How much larger a dot is on the screen at a zoom: a little, while the space between dots grows in full. */
+export const dotGrowth = (zoom: number) => Math.max(1, zoom) ** 0.25;

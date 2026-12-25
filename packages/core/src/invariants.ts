@@ -17,6 +17,12 @@ export interface InvariantEvaluation {
   advisories: InvariantViolation[];
 }
 
+/** The rules that have a check in `evaluateInvariants`. Any other active rule stops nothing. */
+export const RULES_WITH_CHECK: readonly string[] = [
+  "inv-llm-spend-containment",
+  "inv-service-role-blast-radius",
+];
+
 const DIRECT_LLM_KEY_HINTS = ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC_API_KEY"];
 
 /**
@@ -24,19 +30,52 @@ const DIRECT_LLM_KEY_HINTS = ["OPENROUTER_API_KEY", "OPENAI_API_KEY", "ANTHROPIC
  * Returns an empty array if the directory does not exist (100% backwards-compatible).
  */
 export function loadActiveInvariants(repoDir: string): StateInvariant[] {
+  return activeRuleFiles(repoDir).map(({ rule }) => rule);
+}
+
+function activeRuleFiles(repoDir: string): { file: string; rule: StateInvariant }[] {
   const dir = path.join(repoDir, "invariants");
   if (!fs.existsSync(dir)) return [];
 
-  const invariants: StateInvariant[] = [];
+  const active: { file: string; rule: StateInvariant }[] = [];
   for (const file of fs.readdirSync(dir).sort()) {
     if (!file.endsWith(".json")) continue;
     const raw = JSON.parse(fs.readFileSync(path.join(dir, file), "utf8"));
     const parsed = StateInvariantSchema.parse(raw);
     if (parsed.status === "active") {
-      invariants.push(parsed);
+      active.push({ file, rule: parsed });
     }
   }
-  return invariants;
+  return active;
+}
+
+/**
+ * A proposal must not change a rule that is active: it could switch the check off and then pass.
+ * A person edits the rule file instead (decision 0013).
+ */
+function activeRuleChanges(repoDir: string, proposal: Proposal): InvariantViolation[] {
+  const active = activeRuleFiles(repoDir);
+  return proposal.items.flatMap((item) => {
+    if (item.entity_type !== "invariant") return [];
+    // Without case, because a Mac disk has one file for both spellings.
+    const target = path.basename(item.path).toLowerCase();
+    return active
+      .filter(({ file, rule }) => file.toLowerCase() === target || rule.id === item.value.id)
+      .map(({ file, rule }) => ({
+        invariant_id: rule.id,
+        item_id: item.item_id,
+        enforcement: "hard_reject" as const,
+        severity: rule.severity,
+        message: `A proposal cannot change the active rule in invariants/${file}. A person edits that file.`,
+      }));
+  });
+}
+
+/** Every check of a proposal against the rules of its repo, at staging and again at acceptance. */
+export function checkInvariants(repoDir: string, proposal: Proposal): InvariantEvaluation {
+  const result = evaluateInvariants(proposal, loadActiveInvariants(repoDir));
+  const hard_rejected = [...activeRuleChanges(repoDir, proposal), ...result.hard_rejected];
+  return { ...result, ok: hard_rejected.length === 0, hard_rejected };
 }
 
 /**

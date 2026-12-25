@@ -8,14 +8,16 @@
 
 import { Maximize2, Minimize2, X } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { INK, wordIn } from "../client/palette";
+import { groundAt, inkAt, paint, useTheme } from "../client/theme";
 import {
 	angularSpan,
 	computeLineage,
 	fillFanTargetAngles,
-	hexToRgba,
 	canvasLabel,
+	hexToRgba,
 } from "./math";
-import { DEPENDENCY, type RadialAtlasNode, type RadialAtlasProps } from "./types";
+import { DEPENDENCY, dotGrowth, type RadialAtlasNode, type RadialAtlasProps } from "./types";
 
 type PositionedNode<N extends RadialAtlasNode> = N & {
 	x: number;
@@ -30,6 +32,10 @@ type Camera = {
 };
 
 const MAX_ZOOM = 5;
+/** How fast the camera closes in on its target, per second */
+const CAMERA_RATE = 8.5;
+/** A finger that rested this long before it left does not throw the disc. */
+const FLICK_MS = 90;
 
 /** Corners for the callouts. The bottom ones stay above the legend and the zoom buttons. */
 const CORNERS = [
@@ -49,10 +55,17 @@ function prefersReducedMotion(): boolean {
 	);
 }
 
+/** A colour of the palette on the canvas, which cannot read a variable */
+const tint = (color: string, alpha: number) => (color === INK ? inkAt(alpha) : hexToRgba(paint(color), alpha));
+
 function defaultNodeColor(node: RadialAtlasNode, alpha: number): string {
-	if (node.color) return hexToRgba(node.color, alpha);
-	return `rgba(175,190,215,${alpha.toFixed(3)})`;
+	if (node.color) return tint(node.color, alpha);
+	return inkAt(alpha * 0.75);
 }
+
+/** English is the default: only the values go in. */
+const fill = (text: string, vars: Record<string, string | number> = {}) =>
+	text.replace(/\{(\w+)\}/g, (all, k: string) => String(vars[k] ?? all));
 
 export function RadialAtlas<N extends RadialAtlasNode>({
 	nodes,
@@ -61,6 +74,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 	title,
 	subtitle,
 	searchPlaceholder,
+	translate = fill,
 	canvasAriaLabel,
 	branches = [],
 	branchesTabLabel = "Branches",
@@ -88,10 +102,13 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 	onGroupChange,
 	controlledPinnedSlug,
 	litSlugs,
+	litFrom,
 	controlledGroup,
 	fullViewport = false,
 	hideSidebar = false,
+	paused = false,
 	shortcuts = true,
+	topBar = true,
 	renderSidebar,
 }: RadialAtlasProps<N>) {
 	const rootRef = useRef<HTMLDivElement | null>(null);
@@ -194,7 +211,19 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 	const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 	const [pinnedIdx, setPinnedIdx] = useState<number | null>(initialIdx);
 	const [query, setQuery] = useState("");
-	const [zoomPct, setZoomPct] = useState(100);
+	// The percentage changes on every frame of a zoom, so it goes to its label and not through React.
+	const [zoomedIn, setZoomedIn] = useState(false);
+	const zoomLabelRef = useRef<HTMLSpanElement>(null);
+	const showZoom = useCallback((k: number) => {
+		const pct = Math.round(k * 100);
+		if (zoomLabelRef.current) zoomLabelRef.current.textContent = `${pct}%`;
+		setZoomedIn(pct > 100);
+	}, []);
+	const pausedRef = useRef(paused);
+	pausedRef.current = paused;
+	/** The fingers on the disc, and the last moments of a drag */
+	const fingersRef = useRef(new Map<number, { x: number; y: number }>());
+	const traceRef = useRef<{ x: number; y: number; at: number }[]>([]);
 	const [activeLensId, setActiveLensId] = useState<string | null>(null);
 	const [selectedGroup, setSelectedGroup] = useState<string | null>(
 		initialGroup ?? null,
@@ -412,9 +441,9 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			return groups.find((g) => g.code === effectiveGroup)?.color ?? "#34d399";
 		}
 		if (selectedSecondary) {
-			return secondaryFilter?.color ?? "#ffffff";
+			return secondaryFilter?.color ?? INK;
 		}
-		return "#ffffff";
+		return INK;
 	}, [activeLens, effectiveGroup, groups, selectedSecondary, secondaryFilter]);
 
 	const activeOverlayLabelColor = useMemo(() => {
@@ -423,9 +452,9 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			return groups.find((g) => g.code === effectiveGroup)?.color ?? "#6ee7b7";
 		}
 		if (selectedSecondary) {
-			return secondaryFilter?.color ?? "#ffffff";
+			return secondaryFilter?.color ?? INK;
 		}
-		return "#ffffff";
+		return INK;
 	}, [activeLens, effectiveGroup, groups, selectedSecondary, secondaryFilter]);
 
 	const focusNode = focusIdx != null ? (nodes[focusIdx] ?? null) : null;
@@ -473,14 +502,14 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 	}, []);
 
 	const startAnim = useCallback(() => {
-		if (prefersReducedMotion()) {
+		if (pausedRef.current || prefersReducedMotion()) {
 			nodeVisRef.current.set(nodeTargetRef.current);
 			nodeAngleRef.current.set(nodeTargetAngleRef.current);
 			nodeRadiusRef.current.set(nodeTargetRadiusRef.current);
 			syncPositionsFromAngles();
 			camRef.current = { ...camTargetRef.current };
 			wedgeMixRef.current = wedgeTargetRef.current;
-			setZoomPct(Math.round(camRef.current.k * 100));
+			showZoom(camRef.current.k);
 			drawRef.current();
 			return;
 		}
@@ -496,7 +525,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 
 			const fadeEase = 1 - Math.exp(-dt * 10);
 			const fanEase = 1 - Math.exp(-dt * 7.5);
-			const camEase = 1 - Math.exp(-dt * 8.5);
+			const camEase = 1 - Math.exp(-dt * CAMERA_RATE);
 			let moving = false;
 			let anglesMoved = false;
 
@@ -562,7 +591,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				cam.ty = ct.ty;
 			}
 
-			setZoomPct(Math.round(cam.k * 100));
+			showZoom(cam.k);
 			drawRef.current();
 
 			if (moving) {
@@ -573,7 +602,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		};
 
 		rafRef.current = requestAnimationFrame(tick);
-	}, [syncPositionsFromAngles]);
+	}, [showZoom, syncPositionsFromAngles]);
 
 	const resolveColor = useCallback(
 		(node: N, alpha: number) =>
@@ -612,6 +641,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 	}, [callouts, nodes]);
 	const calloutEls = useRef(new Map<string, HTMLButtonElement>());
 
+	const theme = useTheme();
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `tint` and `inkAt` read the colours of the theme
 	const draw = useCallback(() => {
 		const canvas = canvasRef.current;
 		if (!canvas) return;
@@ -665,7 +696,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		if (wedgeMix > 0.01) {
 			let wedgeAngles: number[] | null = null;
 			let wedgeInnerR = 0;
-			let wedgeAccent = "#ffffff";
+			let wedgeAccent = INK;
 
 			if (!zoomOnGroupSelect && lin && focusIdx != null) {
 				const focusN = list[focusIdx];
@@ -702,10 +733,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 					);
 					grad.addColorStop(
 						0,
-						`rgba(255, 255, 255, ${(0.04 * wedgeMix).toFixed(4)})`,
+						inkAt(0.04 * wedgeMix),
 					);
-					grad.addColorStop(0.55, hexToRgba(wedgeAccent, 0.05 * wedgeMix));
-					grad.addColorStop(1, hexToRgba(wedgeAccent, 0.1 * wedgeMix));
+					grad.addColorStop(0.55, tint(wedgeAccent, 0.05 * wedgeMix));
+					grad.addColorStop(1, tint(wedgeAccent, 0.1 * wedgeMix));
 
 					ctx.beginPath();
 					ctx.arc(cx, cy, outerR, span.start, span.end, false);
@@ -714,7 +745,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 					ctx.fillStyle = grad;
 					ctx.fill();
 
-					ctx.strokeStyle = hexToRgba(wedgeAccent, 0.24 * wedgeMix);
+					ctx.strokeStyle = tint(wedgeAccent, 0.24 * wedgeMix);
 					ctx.lineWidth = 0.85 / k;
 					for (const ang of [span.start, span.end]) {
 						ctx.beginPath();
@@ -738,8 +769,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ctx.beginPath();
 			ctx.arc(cx, cy, rad, 0, Math.PI * 2);
 			ctx.strokeStyle = ring.solid
-				? "rgba(255,255,255,0.16)"
-				: "rgba(255,255,255,0.09)";
+				? inkAt(0.16)
+				: inkAt(0.09);
 			ctx.lineWidth = (ring.solid ? 1 : 0.75) / k;
 			ctx.stroke();
 		}
@@ -752,11 +783,11 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ctx.arc(cx, cy, maxR * 1.02, lane.start - 0.012, lane.end + 0.012, false);
 			ctx.arc(cx, cy, maxR * 0.06, lane.end + 0.012, lane.start - 0.012, true);
 			ctx.closePath();
-			ctx.fillStyle = hexToRgba(lane.color ?? "#ffffff", selectedSub ? 0.09 : 0.06);
+			ctx.fillStyle = tint(lane.color ?? INK, selectedSub ? 0.09 : 0.06);
 			ctx.fill();
 		}
 		if (lanes.length > 1) {
-			ctx.strokeStyle = "rgba(255,255,255,0.10)";
+			ctx.strokeStyle = inkAt(0.1);
 			ctx.lineWidth = 0.8 / k;
 			for (const lane of lanes.slice(1)) {
 				const ang = lane.start - 0.0175;
@@ -795,7 +826,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						g.compassAngle + spanHalf,
 					);
 				}
-				ctx.strokeStyle = hexToRgba(
+				ctx.strokeStyle = tint(
 					g.color ?? "#888888",
 					effectiveGroup === g.code ? 0.85 : 0.35,
 				);
@@ -809,7 +840,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				const isActive = effectiveGroup === code;
 				ctx.beginPath();
 				ctx.arc(cx, cy, maxR * 1.005, span.start - 0.012, span.end + 0.012);
-				ctx.strokeStyle = hexToRgba(rimColor(code), isActive ? 0.95 : effectiveGroup ? 0.3 : 0.6);
+				ctx.strokeStyle = tint(rimColor(code), isActive ? 0.95 : effectiveGroup ? 0.3 : 0.6);
 				ctx.lineWidth = (isActive ? 3.4 : 2.2) / k;
 				ctx.stroke();
 			}
@@ -825,8 +856,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				ctx.lineTo(cx + Math.cos(a) * to, cy + Math.sin(a) * to);
 				ctx.strokeStyle =
 					n.i === focusIdx
-						? "#ffffff"
-						: hexToRgba(rimColor(n.groups?.[0] ?? ""), 0.22 + 0.68 * (vis[n.i] ?? 1));
+						? inkAt(1)
+						: tint(rimColor(n.groups?.[0] ?? ""), 0.22 + 0.68 * (vis[n.i] ?? 1));
 				ctx.lineWidth = (n.i === focusIdx ? 3 : 2) / k;
 				ctx.stroke();
 			}
@@ -849,7 +880,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				b.yPos,
 			);
 			const depends = strength >= DEPENDENCY;
-			ctx.strokeStyle = hexToRgba(
+			ctx.strokeStyle = tint(
 				groupColor.get(b.groups?.[0] ?? "") ?? "#888888",
 				depends ? alpha : alpha * 0.55,
 			);
@@ -892,7 +923,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			const ev = Math.min(vis[n.i] ?? 1, vis[par.i] ?? 1);
 
 			if (isAncEdge) {
-				ctx.strokeStyle = `rgba(255,255,255,${(0.25 + 0.75 * ev).toFixed(3)})`;
+				ctx.strokeStyle = inkAt(0.25 + 0.75 * ev);
 				ctx.lineWidth = (0.9 + 0.9 * ev) / k;
 			} else if (isDescEdge) {
 				const isDirect = par.i === focusIdx;
@@ -912,7 +943,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				overlayNodeSet.has(n.i) &&
 				overlayNodeSet.has(par.i)
 			) {
-				ctx.strokeStyle = hexToRgba(activeOverlayColor, 0.2 + 0.58 * ev);
+				ctx.strokeStyle = tint(activeOverlayColor, 0.2 + 0.58 * ev);
 				ctx.lineWidth = (0.75 + 0.55 * ev) / k;
 			} else {
 				const baseAlpha = restingEdgeAlpha + n.weight * restingEdgeAlpha;
@@ -989,13 +1020,15 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				ctx.beginPath();
 				ctx.moveTo(na.x, na.yPos);
 				ctx.quadraticCurveTo(cx, cy, nb.x, nb.yPos);
-				ctx.strokeStyle = hexToRgba(activeOverlayColor, 0.24);
+				ctx.strokeStyle = tint(activeOverlayColor, 0.24);
 				ctx.stroke();
 			}
 		}
 
 		// 3. Nodes
-		const invSqrtK = 1 / Math.sqrt(k);
+		// A dot grows a little on the screen while the space between the dots grows in full.
+		const grown = dotGrowth(k);
+		const perPx = grown / k;
 		for (const n of list) {
 			const v = vis[n.i] ?? 1;
 			const isFocus = n.i === focusIdx;
@@ -1005,7 +1038,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				directNeighbors?.has(n.i) && !isFocus && !isAnc && !isDirectChild,
 			);
 			const r =
-				(isFocus ? n.rad + 2.2 : isAnc ? n.rad + 0.8 : n.rad) * invSqrtK;
+				(isFocus ? n.rad + 2.2 : isAnc ? n.rad + 0.8 : n.rad) * perPx;
 
 			const inOverlay = Boolean(
 				overlayNodeSet && !lin && overlayNodeSet.has(n.i),
@@ -1013,21 +1046,26 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			const tier = inOverlay && activeLens?.tierOf ? activeLens.tierOf(n) : 1;
 			const tierIntensity = tier === 2 ? 1 : tier === 1 ? 0.68 : 0.38;
 
-			if ((isFocus || inOverlay) && v > 0.15) {
+			if (isFocus) {
+				// One thin ring with a gap, over the lines, so they end at it.
 				ctx.beginPath();
-				const haloPad = isFocus
-					? 6
-					: activeLens?.tierOf
+				ctx.arc(n.x, n.yPos, r + 4 * perPx, 0, Math.PI * 2);
+				ctx.fillStyle = groundAt(1);
+				ctx.fill();
+				ctx.strokeStyle = inkAt(1);
+				ctx.lineWidth = 1.3 * perPx;
+				ctx.stroke();
+			} else if (inOverlay && v > 0.15) {
+				ctx.beginPath();
+				const haloPad = activeLens?.tierOf
 						? tier === 2
 							? 7
 							: tier === 1
 								? 4.5
 								: 2.5
 						: 4.5;
-				ctx.arc(n.x, n.yPos, r + haloPad * invSqrtK, 0, Math.PI * 2);
-				ctx.fillStyle = isFocus
-					? resolveColor(n, 0.42 * v)
-					: hexToRgba(
+				ctx.arc(n.x, n.yPos, r + haloPad * perPx, 0, Math.PI * 2);
+				ctx.fillStyle = tint(
 							activeOverlayColor,
 							(activeLens?.tierOf ? 0.42 * tierIntensity : 0.35) * v,
 						);
@@ -1037,30 +1075,21 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ctx.beginPath();
 			const dotR =
 				inOverlay && !isFocus && activeLens?.tierOf
-					? r + (tier === 2 ? 1.4 : tier === 1 ? 0.6 : 0) * invSqrtK
+					? r + (tier === 2 ? 1.4 : tier === 1 ? 0.6 : 0) * perPx
 					: r;
-			if (n.diamond) {
-				const d = dotR * 1.35;
-				ctx.moveTo(n.x, n.yPos - d);
-				ctx.lineTo(n.x + d, n.yPos);
-				ctx.lineTo(n.x, n.yPos + d);
-				ctx.lineTo(n.x - d, n.yPos);
-				ctx.closePath();
-			} else {
-				ctx.arc(n.x, n.yPos, dotR, 0, Math.PI * 2);
-			}
+			ctx.arc(n.x, n.yPos, dotR, 0, Math.PI * 2);
 			if (isFocus) {
-				ctx.fillStyle = "#ffffff";
+				ctx.fillStyle = inkAt(1);
 			} else if (inOverlay) {
 				ctx.fillStyle = activeLens?.tierOf
 					? tier === 2
-						? activeOverlayColor
+						? tint(activeOverlayColor, 1)
 						: tier === 1
-							? hexToRgba(activeOverlayColor, 0.88)
-							: hexToRgba(activeOverlayColor, 0.65)
-					: activeOverlayColor;
+							? tint(activeOverlayColor, 0.88)
+							: tint(activeOverlayColor, 0.65)
+					: tint(activeOverlayColor, 1);
 			} else if (isAnc) {
-				ctx.fillStyle = `rgba(255,255,255,${(0.35 + 0.65 * v).toFixed(3)})`;
+				ctx.fillStyle = inkAt(0.35 + 0.65 * v);
 			} else {
 				const baseAlpha = 0.45 + n.weight * 0.55;
 				const alpha = 0.1 + (baseAlpha - 0.1) * v;
@@ -1068,8 +1097,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			}
 			if (n.hollow && !isFocus) {
 				ctx.strokeStyle = ctx.fillStyle;
-				ctx.lineWidth = 1.5 * invSqrtK;
-				ctx.fillStyle = "#16171d";
+				ctx.lineWidth = 1.5 * perPx;
+				ctx.fillStyle = groundAt(1);
 				ctx.fill();
 				ctx.stroke();
 			} else {
@@ -1079,25 +1108,25 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			// Subtle crisp hover ring around the dot under the cursor
 			if (n.i === hoverIdx && !isFocus) {
 				ctx.beginPath();
-				ctx.arc(n.x, n.yPos, r + 3.2 * invSqrtK, 0, Math.PI * 2);
-				ctx.strokeStyle = "rgba(255,255,255,0.85)";
-				ctx.lineWidth = 1.1 * invSqrtK;
+				ctx.arc(n.x, n.yPos, r + 3.2 * perPx, 0, Math.PI * 2);
+				ctx.strokeStyle = inkAt(0.85);
+				ctx.lineWidth = 1.1 * perPx;
 				ctx.stroke();
 			}
 
 			if ((isAnc || isDirectChild || isDirectNeighbor) && v > 0.35) {
 				ctx.beginPath();
-				ctx.arc(n.x, n.yPos, r + 2.2 * invSqrtK, 0, Math.PI * 2);
+				ctx.arc(n.x, n.yPos, r + 2.2 * perPx, 0, Math.PI * 2);
 				ctx.strokeStyle = isAnc
-					? `rgba(255,255,255,${(0.55 * v).toFixed(3)})`
+					? inkAt(0.55 * v)
 					: resolveColor(n, 0.65 * v);
-				ctx.lineWidth = 0.9 * invSqrtK;
+				ctx.lineWidth = 0.9 * perPx;
 				ctx.stroke();
 			} else if (n.anchorRing && !isFocus && v > 0.25) {
 				ctx.beginPath();
-				ctx.arc(n.x, n.yPos, r + 2.1 * invSqrtK, 0, Math.PI * 2);
+				ctx.arc(n.x, n.yPos, r + 2.1 * perPx, 0, Math.PI * 2);
 				ctx.strokeStyle = resolveColor(n, 0.32 * v);
-				ctx.lineWidth = 0.7 * invSqrtK;
+				ctx.lineWidth = 0.7 * perPx;
 				ctx.stroke();
 			}
 		}
@@ -1126,9 +1155,9 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			const tip = maxR * (RIM_BARS.start + bar) + 5;
 			const tipX = cx + Math.cos(a) * tip;
 			const tipY = cy + Math.sin(a) * tip;
-			const color = groupColor.get(n.groups?.[0] ?? "") ?? "#ffffff";
+			const color = groupColor.get(n.groups?.[0] ?? "") ?? INK;
 			ctx.save();
-			ctx.strokeStyle = hexToRgba(color, 0.5);
+			ctx.strokeStyle = tint(color, 0.5);
 			ctx.lineWidth = 1;
 			ctx.beginPath();
 			const fromX = Math.max(box.x, Math.min(box.x + box.w, tipX));
@@ -1159,7 +1188,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ctx.stroke();
 			ctx.beginPath();
 			ctx.arc(tipX, tipY, 3, 0, Math.PI * 2);
-			ctx.fillStyle = color;
+			ctx.fillStyle = tint(color, 1);
 			ctx.fill();
 			ctx.restore();
 		}
@@ -1167,7 +1196,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		// 4. Screen-space crisp ring labels (+ active wedge edge labels when zoomed in)
 		ctx.save();
 		ctx.font = "500 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
-		ctx.fillStyle = "rgba(255,255,255,0.45)";
+		ctx.fillStyle = inkAt(0.45);
 		ctx.textAlign = "center";
 		for (const ring of rings) {
 			const rad = ring.r * maxR;
@@ -1250,26 +1279,26 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 					ctx.textAlign = align;
 					if (isActiveGroup) {
 						ctx.save();
-						ctx.fillStyle = "rgba(15, 16, 22, 0.92)";
-						ctx.strokeStyle = hexToRgba(g.color ?? "#ffffff", 0.75);
+						ctx.fillStyle = groundAt(0.92);
+						ctx.strokeStyle = tint(g.color ?? INK, 0.75);
 						ctx.lineWidth = 1;
 						ctx.beginPath();
 						ctx.roundRect(bx - 4, by - 2, tw + 8, th + 4, 4);
 						ctx.fill();
 						ctx.stroke();
-						ctx.fillStyle = "#ffffff";
+						ctx.fillStyle = inkAt(1);
 						ctx.fillText(g.label, sx, sy);
 						ctx.restore();
 					} else {
-						ctx.strokeStyle = "rgba(10, 11, 15, 0.9)";
+						ctx.strokeStyle = groundAt(0.9);
 						ctx.lineWidth = 3.5;
 						ctx.strokeText(g.label, sx, sy);
 						ctx.fillStyle =
 							pinnedIdx != null || effectiveGroup != null
-								? "rgba(255,255,255,0.38)"
+								? inkAt(0.38)
 								: groupsOverview
-									? "rgba(255,255,255,0.9)"
-									: "rgba(255,255,255,0.65)";
+									? inkAt(0.9)
+									: inkAt(0.65);
 						ctx.fillText(g.label, sx, sy);
 					}
 				}
@@ -1300,10 +1329,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 					});
 					ctx.textAlign = align;
 					ctx.fillStyle = isPinnedBranch
-						? "#ffffff"
+						? inkAt(1)
 						: pinnedIdx != null
-							? "rgba(255,255,255,0.22)"
-							: "rgba(255,255,255,0.52)";
+							? inkAt(0.22)
+							: inkAt(0.52);
 					ctx.fillText(b.label, sx, sy);
 				}
 			}
@@ -1375,18 +1404,18 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				const isHoveredLane = lane.code === hoverSub;
 				if (isSelectedLane || isHoveredLane) {
 					ctx.save();
-					ctx.fillStyle = "rgba(15, 16, 22, 0.92)";
-					ctx.strokeStyle = hexToRgba(lane.color ?? "#ffffff", isSelectedLane ? 0.85 : 0.55);
+					ctx.fillStyle = groundAt(0.92);
+					ctx.strokeStyle = tint(lane.color ?? INK, isSelectedLane ? 0.85 : 0.55);
 					ctx.lineWidth = 1;
 					ctx.beginPath();
 					ctx.roundRect(bx - 4, by - 2, tw + 8, 20, 4);
 					ctx.fill();
 					ctx.stroke();
-					ctx.fillStyle = "#ffffff";
+					ctx.fillStyle = inkAt(1);
 					ctx.fillText(lane.label, sx, sy);
 					ctx.restore();
 				} else {
-					ctx.strokeStyle = "rgba(10,11,15,0.9)";
+					ctx.strokeStyle = groundAt(0.9);
 					ctx.lineWidth = 3.5;
 					ctx.strokeText(lane.label, sx, sy);
 					const laneAlpha =
@@ -1395,7 +1424,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							: hoverSub && lane.code !== hoverSub
 								? 0.82
 								: 0.98;
-					ctx.fillStyle = `rgba(255,255,255,${laneAlpha})`;
+					ctx.fillStyle = inkAt(laneAlpha);
 					ctx.fillText(lane.label, sx, sy);
 				}
 			}
@@ -1446,10 +1475,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				placed.push(box);
 				if (!previewGroup)
 					nextCompassHitboxes.push({ ...box, kind: "subgroup", code: sg.code });
-				ctx.strokeStyle = "rgba(10,11,15,0.92)";
+				ctx.strokeStyle = groundAt(0.92);
 				ctx.lineWidth = 4;
 				ctx.strokeText(sg.label, sx, sy);
-				ctx.fillStyle = "#ffffff";
+				ctx.fillStyle = inkAt(1);
 				ctx.fillText(sg.label, sx, sy);
 			}
 			ctx.restore();
@@ -1539,7 +1568,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			const metricW = showMetric ? ctx.measureText(metricText).width : 0;
 			const tw = baseW + metricW + 8;
 			const th = 16;
-			const dotPad = n.rad * Math.sqrt(k) + 7;
+			const dotPad = n.rad * grown + 7;
 
 			// Try 4 clean slots around the dot (right, above, below, left) so ancestors
 			// and neighbors never smear on top of each other or clip off-canvas.
@@ -1603,7 +1632,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 
 			if (isFocus) {
 				// Crisp dark pill backdrop behind the active label so it stays legible over lines.
-				ctx.fillStyle = "rgba(22, 23, 29, 0.9)";
+				ctx.fillStyle = groundAt(0.9);
 				ctx.beginPath();
 				ctx.roundRect(lx - 4, ly - th / 2, tw + 2, th, 4);
 				ctx.fill();
@@ -1612,20 +1641,20 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ctx.lineWidth = 3.5;
 			ctx.lineJoin = "round";
 			ctx.miterLimit = 2;
-			ctx.strokeStyle = "#16171d";
+			ctx.strokeStyle = groundAt(1);
 			ctx.textAlign = "left";
 			ctx.strokeText(baseText, lx, ly);
 			ctx.fillStyle = isFocus
-				? "#ffffff"
+				? inkAt(1)
 				: isOverlayFocus
-					? activeOverlayLabelColor
-					: "#f5f5f7";
+					? tint(wordIn(activeOverlayLabelColor), 1)
+					: inkAt(0.96);
 			ctx.fillText(baseText, lx, ly);
 			if (showMetric && metricText) {
 				ctx.font =
 					"500 10px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
 				ctx.strokeText(metricText, lx + baseW, ly);
-				ctx.fillStyle = "rgba(255,255,255,0.45)";
+				ctx.fillStyle = inkAt(0.45);
 				ctx.fillText(metricText, lx + baseW, ly);
 			}
 		}
@@ -1635,33 +1664,67 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		ctx.font = "600 12px -apple-system, BlinkMacSystemFont, Inter, sans-serif";
 		ctx.textAlign = "left";
 		ctx.textBaseline = "middle";
+		const named = (text: string, sx: number, sy: number) => {
+			const tw = ctx.measureText(text).width;
+			const lx = sx + 14 * grown + tw > w ? sx - 14 * grown - tw : sx + 14 * grown;
+			ctx.fillStyle = groundAt(0.92);
+			ctx.beginPath();
+			ctx.roundRect(lx - 5, sy - 10, tw + 10, 20, 5);
+			ctx.fill();
+			ctx.fillStyle = inkAt(1);
+			ctx.fillText(text, lx, sy);
+		};
+		if (litFrom && litIndices.length > 0) {
+			const ox = toScreenX(cx);
+			const oy = toScreenY(cy);
+			ctx.lineWidth = 1.6;
+			for (const i of litIndices) {
+				const n = list[i];
+				if (!n) continue;
+				ctx.beginPath();
+				ctx.moveTo(ox, oy);
+				ctx.lineTo(toScreenX(n.x), toScreenY(n.yPos));
+				ctx.strokeStyle = resolveColor(n, 0.85);
+				ctx.stroke();
+			}
+			ctx.fillStyle = inkAt(1);
+			ctx.fillRect(ox - 6 * grown, oy - 6 * grown, 12 * grown, 12 * grown);
+			named(canvasLabel(litFrom), ox, oy);
+		}
 		for (const i of litIndices) {
 			const n = list[i];
 			if (!n) continue;
 			const sx = toScreenX(n.x);
 			const sy = toScreenY(n.yPos);
-			ctx.beginPath();
-			ctx.arc(sx, sy, 5, 0, Math.PI * 2);
-			ctx.fillStyle = resolveColor(n, 1);
-			ctx.fill();
-			ctx.lineWidth = 2;
-			ctx.strokeStyle = "#ffffff";
-			ctx.stroke();
+			// The same ring as the chosen dot, which has its own already
+			if (i !== focusIdx) {
+				ctx.beginPath();
+				const rad = n.rad * grown;
+				ctx.arc(sx, sy, rad + 4 * grown, 0, Math.PI * 2);
+				ctx.fillStyle = groundAt(1);
+				ctx.fill();
+				ctx.lineWidth = 1.3 * grown;
+				ctx.strokeStyle = inkAt(1);
+				ctx.stroke();
+				ctx.beginPath();
+				ctx.arc(sx, sy, rad, 0, Math.PI * 2);
+				if (n.hollow) {
+					ctx.lineWidth = 1.5 * grown;
+					ctx.strokeStyle = resolveColor(n, 1);
+					ctx.stroke();
+				} else {
+					ctx.fillStyle = resolveColor(n, 1);
+					ctx.fill();
+				}
+			}
 			if (litIndices.length > 4) continue;
-			const text = canvasLabel(n.t);
-			const tw = ctx.measureText(text).width;
-			const lx = sx + 14 + tw > w ? sx - 14 - tw : sx + 14;
-			ctx.fillStyle = "rgba(22, 23, 29, 0.92)";
-			ctx.beginPath();
-			ctx.roundRect(lx - 5, sy - 10, tw + 10, 20, 5);
-			ctx.fill();
-			ctx.fillStyle = "#ffffff";
-			ctx.fillText(text, lx, sy);
+			named(canvasLabel(n.t), sx, sy);
 		}
 		ctx.restore();
 		labelHitboxesRef.current = nextLabelHitboxes;
 	}, [
 		litIndices,
+		litFrom,
 		activeLens,
 		activeLensId,
 		activeOverlayColor,
@@ -1698,6 +1761,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		rings,
 		selectedGroup,
 		zoomOnGroupSelect,
+		theme,
 	]);
 
 	drawRef.current = draw;
@@ -1715,13 +1779,13 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			camTargetRef.current = next;
 			if (immediate) {
 				camRef.current = { ...next };
-				setZoomPct(Math.round(next.k * 100));
+				showZoom(next.k);
 				draw();
 			} else {
 				startAnim();
 			}
 		},
-		[draw, startAnim],
+		[draw, showZoom, startAnim],
 	);
 
 	const computeFanTargets = useCallback(
@@ -2158,12 +2222,15 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		if (!stage || !canvas) return;
 
 		const updateLayout = () => {
-			const rect = stage.getBoundingClientRect();
 			const dpr = window.devicePixelRatio || 1;
-			const w = Math.max(320, rect.width);
-			const h = Math.max(360, rect.height);
-			canvas.width = Math.round(w * dpr);
-			canvas.height = Math.round(h * dpr);
+			// Not the box on screen: while the view comes in, that is still a little smaller.
+			// The floors only guard a stage without a size: a larger one would stretch the drawing on a low screen.
+			const w = Math.max(160, stage.clientWidth);
+			const h = Math.max(160, stage.clientHeight);
+			const [pw, ph] = [Math.round(w * dpr), Math.round(h * dpr)];
+			// Setting a size clears the canvas and takes new memory, also when it is the same size.
+			if (canvas.width !== pw) canvas.width = pw;
+			if (canvas.height !== ph) canvas.height = ph;
 			const cx = w / 2;
 			const cy = h / 2;
 			const maxR = Math.min(w, h) * 0.405;
@@ -2178,14 +2245,17 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 					rad: groupLinks ? 1.8 + n.weight * 6.2 : 1.2 + n.weight * 3.8,
 				};
 			});
-			draw();
+			drawRef.current();
 		};
 
 		updateLayout();
 		const ro = new ResizeObserver(updateLayout);
 		ro.observe(stage);
 		return () => ro.disconnect();
-	}, [nodes, draw]);
+	}, [nodes, groupLinks]);
+
+	// What the drawing depends on has changed, not its size
+	useEffect(() => draw(), [draw]);
 
 	// Wheel zoom: proportional to deltaY so trackpad scrolls feel smooth and controlled
 	// instead of jumping by a fixed multiplier on every event. Map convention:
@@ -2392,12 +2462,13 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			const tag = (e.target as HTMLElement | null)?.tagName;
 			const isTyping =
 				tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT";
-			if (!isTyping && e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
+			if (topBar && !isTyping && e.key === "/" && !e.metaKey && !e.ctrlKey && !e.altKey) {
 				e.preventDefault();
 				searchInputRef.current?.focus();
 				return;
 			}
 			if (
+				topBar &&
 				!isTyping &&
 				(e.key === "f" || e.key === "F") &&
 				!e.metaKey &&
@@ -2451,6 +2522,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 		return () => window.removeEventListener("keydown", onKeyDown);
 	}, [
 		shortcuts,
+		topBar,
 		pinnedIdx,
 		activeLensId,
 		selectedGroup,
@@ -2581,28 +2653,28 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 			ref={rootRef}
 			className={
 				isFullscreen
-					? "fixed inset-0 z-[100] flex h-dvh w-screen flex-col bg-[#16171d] p-4 text-white | sm:p-5"
+					? "fixed inset-0 z-[100] flex h-dvh w-screen flex-col bg-ground p-4 text-ink | sm:p-5"
 					: fullViewport
 						? hideSidebar
-							? "flex h-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-[#16171d] text-white | md:p-4"
-							: "flex min-w-0 max-w-full flex-col overflow-x-hidden rounded-xl border border-black/15 bg-[#16171d] p-4 text-white | sm:p-5 lg:h-[calc(100dvh-13rem)] lg:min-h-[580px] dark:border-white/15"
-						: "rounded-xl border border-black/15 bg-[#16171d] p-4 text-white | sm:p-6 dark:border-white/15"
+							? "flex h-full min-h-0 min-w-0 max-w-full flex-col overflow-hidden bg-ground text-ink | md:p-4"
+							: "flex min-w-0 max-w-full flex-col overflow-x-hidden rounded-xl border border-ink/15 bg-ground p-4 text-ink | sm:p-5 lg:h-[calc(100dvh-13rem)] lg:min-h-[580px]"
+						: "rounded-xl border border-ink/15 bg-ground p-4 text-ink | sm:p-6"
 			}
 		>
 			{/* Top bar */}
-			<div className={`${embedded ? "hidden md:flex" : "flex"} shrink-0 flex-wrap items-center justify-between gap-3 border-b border-white/10 pb-3`}>
+			{topBar && <div className={`${embedded ? "hidden md:flex short:!hidden" : "flex"} shrink-0 flex-wrap items-center justify-between gap-3 border-b border-ink/10 pb-3`}>
 				<div>
-					<h2 className="text-base font-medium tracking-tight text-white">
+					<h2 className="text-base font-medium tracking-tight text-ink">
 						{title}
 					</h2>
-					<p className="mt-0.5 text-xs text-white/65">{subtitle}</p>
+					<p className="mt-0.5 text-xs text-ink/65">{subtitle}</p>
 				</div>
 				<div className="flex flex-wrap items-center gap-2">
 					<button
 						type="button"
 						onClick={() => void toggleFullscreen()}
-						aria-label={isFullscreen ? "Exit fullscreen" : "Enter fullscreen"}
-						className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] px-2.5 py-1 text-xs text-white/75 transition-colors hover:border-white/40 hover:text-white"
+						aria-label={translate(isFullscreen ? "Exit fullscreen" : "Enter fullscreen")}
+						className="inline-flex items-center gap-1.5 rounded-full border border-ink/15 bg-ink/[0.04] px-2.5 py-1 text-xs text-ink/75 transition-colors hover:border-ink/40 hover:text-ink"
 					>
 						{isFullscreen ? (
 							<Minimize2 className="h-3.5 w-3.5" />
@@ -2610,7 +2682,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							<Maximize2 className="h-3.5 w-3.5" />
 						)}
 						<span className="hidden | sm:inline">
-							{isFullscreen ? "Exit" : "Fullscreen"}
+							{translate(isFullscreen ? "Exit" : "Fullscreen")}
 						</span>
 					</button>
 					<div className="relative">
@@ -2624,10 +2696,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							}}
 							placeholder={searchPlaceholder}
 							aria-label={searchPlaceholder}
-							className="w-56 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1 text-xs text-white placeholder:text-white/60 focus:border-white/60 focus:outline-none"
+							className="w-56 rounded-full border border-ink/15 bg-ink/[0.06] px-3.5 py-1 text-xs text-ink placeholder:text-ink/60 focus:border-ink/60 focus:outline-none"
 						/>
 						{query.trim() && searchMatches.length > 0 && (
-							<div className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-white/15 bg-[#1e1f27] p-1 shadow-xl">
+							<div className="absolute right-0 top-8 z-20 w-64 rounded-lg border border-ink/15 bg-raised p-1 shadow-xl">
 								{searchMatches.map((m) => (
 									<button
 										key={m.s}
@@ -2636,10 +2708,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 											setQuery("");
 											jumpToNode(m.i);
 										}}
-										className="flex w-full items-baseline justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-white hover:bg-white/10"
+										className="flex w-full items-baseline justify-between rounded-md px-2.5 py-1.5 text-left text-xs text-ink hover:bg-ink/10"
 									>
 										<span className="truncate font-medium">{m.t}</span>
-										<span className="ml-2 shrink-0 tabular-nums text-white/65">
+										<span className="ml-2 shrink-0 tabular-nums text-ink/65">
 											{m.metricLabel}
 										</span>
 									</button>
@@ -2648,11 +2720,11 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						)}
 					</div>
 				</div>
-			</div>
+			</div>}
 
 			{/* Unified lens bar + pill row */}
 			{showPillSection && (
-				<div className={`${embedded ? "hidden md:block" : ""} mt-3 shrink-0 space-y-2 text-xs`}>
+				<div className={`${embedded ? "hidden md:block short:!hidden" : ""} ${topBar ? "mt-3" : ""} shrink-0 space-y-2 text-xs`}>
 					<div className="flex flex-wrap items-center gap-1.5">
 						<button
 							type="button"
@@ -2660,11 +2732,11 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							onClick={clearSelection}
 							className={`rounded-full border px-2.5 py-0.5 transition-colors ${
 								pinnedIdx == null && !hasAnyOverlay
-									? "border-white bg-white font-medium text-black"
-									: "border-white/15 text-white/70 hover:border-white/40 hover:text-white"
+									? "border-ink bg-ink font-medium text-on-ink"
+									: "border-ink/15 text-ink/70 hover:border-ink/40 hover:text-ink"
 							}`}
 						>
-							All ({nodes.length.toLocaleString()})
+							{translate("All")} ({nodes.length.toLocaleString()})
 						</button>
 						{lenses.map((lens) => {
 							if (lens.count === 0) return null;
@@ -2696,7 +2768,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 									className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 tabular-nums transition-colors ${
 										active
 											? "font-medium"
-											: "border-white/15 text-white/75 hover:border-white/40 hover:text-white"
+											: "border-ink/15 text-ink/75 hover:border-ink/40 hover:text-ink"
 									}`}
 								>
 									<span
@@ -2710,7 +2782,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 
 						{branchesMode === "select" && branches.length > 0 && (
 							<>
-								<span aria-hidden className="mx-0.5 h-3.5 w-px bg-white/15" />
+								<span aria-hidden className="mx-0.5 h-3.5 w-px bg-ink/15" />
 								<select
 									aria-label={`Filter by ${branchesTabLabel.toLowerCase()}`}
 									value={
@@ -2730,10 +2802,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 									style={
 										pinnedIdx != null &&
 										branches.some((b) => b.nodeIndex === pinnedIdx)
-											? { borderColor: "#ffffff", color: "#fff" }
+											? { borderColor: INK, color: INK }
 											: undefined
 									}
-									className="max-w-[14rem] cursor-pointer rounded-full border border-white/15 bg-[#1e1f27] px-3 py-0.5 text-xs text-white/80 transition-colors hover:border-white/40 focus:border-white/60 focus:outline-none"
+									className="max-w-[14rem] cursor-pointer rounded-full border border-ink/15 bg-raised px-3 py-0.5 text-xs text-ink/80 transition-colors hover:border-ink/40 focus:border-ink/60 focus:outline-none"
 								>
 									<option value="">
 										All {branchesTabLabel.toLowerCase()} ({branches.length})
@@ -2750,10 +2822,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						{groupsMode === "select" && groups.length > 0 && (
 							<>
 								{branchesMode !== "select" && (
-									<span aria-hidden className="mx-0.5 h-3.5 w-px bg-white/15" />
+									<span aria-hidden className="mx-0.5 h-3.5 w-px bg-ink/15" />
 								)}
 								<select
-									aria-label={`Filter by ${groupsTabLabel.toLowerCase()}`}
+									aria-label={translate("Filter by {label}", { label: groupsTabLabel.toLowerCase() })}
 									value={selectedGroup ?? ""}
 									onChange={(e) => {
 										const code = e.target.value;
@@ -2776,14 +2848,14 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 										selectedGroup
 											? {
 													borderColor: activeOverlayColor,
-													color: "#fff",
+													color: INK,
 												}
 											: undefined
 									}
-									className="max-w-[15rem] cursor-pointer rounded-full border border-white/15 bg-[#1e1f27] px-3 py-0.5 text-xs text-white/80 transition-colors hover:border-white/40 focus:border-white/60 focus:outline-none"
+									className="max-w-[15rem] cursor-pointer rounded-full border border-ink/15 bg-raised px-3 py-0.5 text-xs text-ink/80 transition-colors hover:border-ink/40 focus:border-ink/60 focus:outline-none"
 								>
 									<option value="">
-										All {groupsTabLabel.toLowerCase()} ({groups.length})
+										{translate("All {label}", { label: groupsTabLabel.toLowerCase() })} ({groups.length})
 									</option>
 									{[...groups]
 										.sort((a, b) => a.label.localeCompare(b.label))
@@ -2813,12 +2885,12 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 								style={
 									selectedSecondary
 										? {
-												borderColor: secondaryFilter.color ?? "#ffffff",
-												color: "#fff",
+												borderColor: secondaryFilter.color ?? INK,
+												color: INK,
 											}
 										: undefined
 								}
-								className="max-w-[13rem] cursor-pointer rounded-full border border-white/15 bg-[#1e1f27] px-3 py-0.5 text-xs text-white/80 transition-colors hover:border-white/40 focus:border-white/60 focus:outline-none"
+								className="max-w-[13rem] cursor-pointer rounded-full border border-ink/15 bg-raised px-3 py-0.5 text-xs text-ink/80 transition-colors hover:border-ink/40 focus:border-ink/60 focus:outline-none"
 							>
 								<option value="">
 									All {secondaryFilter.label.toLowerCase()} (
@@ -2836,11 +2908,11 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 
 						{hasBothTabs && groupsMode === "pills" && (
 							<>
-								<span aria-hidden className="mx-0.5 h-3.5 w-px bg-white/15" />
+								<span aria-hidden className="mx-0.5 h-3.5 w-px bg-ink/15" />
 								<div
 									role="tablist"
 									aria-label="Filter pill group"
-									className="inline-flex rounded-full border border-white/15 bg-white/[0.03] p-0.5"
+									className="inline-flex rounded-full border border-ink/15 bg-ink/[0.03] p-0.5"
 								>
 									<button
 										type="button"
@@ -2849,8 +2921,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 										onClick={() => setPillTab("branches")}
 										className={`rounded-full px-2.5 py-0.5 text-[11px] transition-colors ${
 											pillTab === "branches"
-												? "bg-white/15 font-medium text-white"
-												: "text-white/65 hover:text-white"
+												? "bg-ink/15 font-medium text-ink"
+												: "text-ink/65 hover:text-ink"
 										}`}
 									>
 										{branchesTabLabel}{" "}
@@ -2863,8 +2935,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 										onClick={() => setPillTab("groups")}
 										className={`rounded-full px-2.5 py-0.5 text-[11px] transition-colors ${
 											pillTab === "groups"
-												? "bg-white/15 font-medium text-white"
-												: "text-white/65 hover:text-white"
+												? "bg-ink/15 font-medium text-ink"
+												: "text-ink/65 hover:text-ink"
 										}`}
 									>
 										{groupsTabLabel}{" "}
@@ -2902,8 +2974,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 												}}
 												className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 tabular-nums transition-colors ${
 													active
-														? "border-white bg-white font-medium text-black"
-														: "border-white/15 text-white/75 hover:border-white/40 hover:text-white"
+														? "border-ink bg-ink font-medium text-on-ink"
+														: "border-ink/15 text-ink/75 hover:border-ink/40 hover:text-ink"
 												}`}
 											>
 												{b.color && (
@@ -2961,7 +3033,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 												className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 tabular-nums transition-colors ${
 													active
 														? "font-medium"
-														: "border-white/15 text-white/75 hover:border-white/40 hover:text-white"
+														: "border-ink/15 text-ink/75 hover:border-ink/40 hover:text-ink"
 												}`}
 											>
 												{g.color && (
@@ -3002,18 +3074,22 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						role="img"
 						aria-label={canvasAriaLabel}
 						className={`block h-full w-full ${pointerClickable ? "cursor-pointer" : "cursor-grab active:cursor-grabbing"}`}
-						// At 100% a swipe scrolls the page. Zoomed in, it moves the disc.
-						style={{ touchAction: zoomPct > 100 ? "none" : "pan-y" }}
-						onPointerCancel={() => {
+						// In a page, a swipe at 100% scrolls it. Zoomed in, or as a screen of its own, it moves the disc.
+						style={{ touchAction: zoomedIn || embedded ? "none" : "pan-y" }}
+						onPointerCancel={(e) => {
+							fingersRef.current.delete(e.pointerId);
 							dragRef.current.active = false;
 							setHoverIdx(null);
 							setHoverGroup(null);
 						}}
 						onPointerDown={(e) => {
 							e.currentTarget.setPointerCapture(e.pointerId);
+							const fingers = fingersRef.current;
+							fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+							traceRef.current = [];
 							dragRef.current = {
-								active: true,
-								moved: false,
+								active: fingers.size === 1,
+								moved: fingers.size > 1,
 								sx: e.clientX,
 								sy: e.clientY,
 								stx: camRef.current.tx,
@@ -3022,11 +3098,40 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						}}
 						onPointerMove={(e) => {
 							const rect = e.currentTarget.getBoundingClientRect();
+							const fingers = fingersRef.current;
+							const was = fingers.get(e.pointerId);
+							if (was) {
+								const is = { x: e.clientX, y: e.clientY };
+								fingers.set(e.pointerId, is);
+								const other = [...fingers].find(([id]) => id !== e.pointerId)?.[1];
+								if (other) {
+									const before = Math.hypot(was.x - other.x, was.y - other.y);
+									const after = Math.hypot(is.x - other.x, is.y - other.y);
+									if (before > 0 && after > 0)
+										zoomAt(
+											after / before,
+											(is.x + other.x) / 2 - rect.left,
+											(is.y + other.y) / 2 - rect.top,
+											true,
+										);
+									return;
+								}
+								traceRef.current = [...traceRef.current.slice(-7), { ...is, at: performance.now() }];
+							}
 							if (dragRef.current.active) {
 								const dx = e.clientX - dragRef.current.sx;
 								const dy = e.clientY - dragRef.current.sy;
-								if (Math.abs(dx) > 3 || Math.abs(dy) > 3)
-									dragRef.current.moved = true;
+								if (!dragRef.current.moved && (Math.abs(dx) > 3 || Math.abs(dy) > 3)) {
+									// It moves from here, wherever the camera was on its way to.
+									Object.assign(dragRef.current, {
+										moved: true,
+										sx: e.clientX,
+										sy: e.clientY,
+										stx: camRef.current.tx,
+										sty: camRef.current.ty,
+									});
+									return;
+								}
 								if (camRef.current.k > 1 && dragRef.current.moved) {
 									const { w, h } = geomRef.current;
 									const k = camRef.current.k;
@@ -3105,8 +3210,43 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 						}}
 						onPointerUp={(e) => {
 							const wasMoved = dragRef.current.moved;
+							const wasDrag = dragRef.current.active;
 							dragRef.current.active = false;
-							if (wasMoved) return;
+							const fingers = fingersRef.current;
+							fingers.delete(e.pointerId);
+							const left = [...fingers.values()][0];
+							if (left) {
+								// One finger of a pinch is still down: it goes on as a drag.
+								traceRef.current = [];
+								dragRef.current = {
+									active: true,
+									moved: true,
+									sx: left.x,
+									sy: left.y,
+									stx: camRef.current.tx,
+									sty: camRef.current.ty,
+								};
+								return;
+							}
+							if (wasMoved) {
+								const now = performance.now();
+								const recent = traceRef.current.filter((p) => now - p.at < FLICK_MS);
+								const first = recent[0];
+								const end = recent[recent.length - 1];
+								const cam = camRef.current;
+								if (wasDrag && cam.k > 1 && first && end && end.at - first.at >= 8) {
+									// Set this far ahead, the camera leaves with the speed the finger had.
+									const reach = 1000 / (end.at - first.at) / CAMERA_RATE;
+									const { w, h } = geomRef.current;
+									camTargetRef.current = {
+										k: cam.k,
+										tx: Math.max(-w * (cam.k - 0.35), Math.min(w * 0.65, cam.tx + (end.x - first.x) * reach)),
+										ty: Math.max(-h * (cam.k - 0.35), Math.min(h * 0.65, cam.ty + (end.y - first.y) * reach)),
+									};
+									startAnim();
+								}
+								return;
+							}
 							const rect = e.currentTarget.getBoundingClientRect();
 							const sx = e.clientX - rect.left;
 							const sy = e.clientY - rect.top;
@@ -3204,6 +3344,8 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							}
 						}}
 						onPointerLeave={() => {
+							// A finger that lifts also leaves. The other one of a pinch is still dragging.
+							if (fingersRef.current.size > 0) return;
 							dragRef.current.active = false;
 							setHoverIdx(null);
 							setHoverSub(null);
@@ -3229,13 +3371,13 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							onMouseLeave={() => setHoverIdx(null)}
 							onFocus={() => setHoverIdx(c.node.i)}
 							onBlur={() => setHoverIdx(null)}
-							className={`absolute ${c.corner.className} w-[calc(50%-12px)] max-w-[210px] rounded-lg border bg-[#1e1f27] px-2.5 py-1.5 text-left text-xs leading-snug transition-colors hover:bg-[#2a2c36]`}
+							className={`absolute ${c.corner.className} w-[calc(50%-12px)] max-w-[210px] rounded-lg border bg-raised px-2.5 py-1.5 text-left text-xs leading-snug transition-colors hover:bg-lift`}
 							style={{
-								borderColor: hexToRgba(groupColor.get(c.node.groups?.[0] ?? "") ?? "#ffffff", 0.6),
+								borderColor: tint(groupColor.get(c.node.groups?.[0] ?? "") ?? INK, 0.6),
 							}}
 						>
-							<span className="block text-[11px] text-white/75">{c.fact}</span>
-							<span className="block font-medium text-white line-clamp-2">{c.name}</span>
+							<span className="block text-[11px] text-ink/75">{c.fact}</span>
+							<span className="block font-medium text-ink line-clamp-2">{c.name}</span>
 						</button>
 					))}
 
@@ -3245,13 +3387,13 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 							<button
 								type="button"
 								onClick={clearSelection}
-								className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-[#16171d]/90 px-3 py-1 text-xs text-white/85 backdrop-blur transition-colors hover:border-white/50 hover:text-white"
+								className="inline-flex items-center gap-1.5 rounded-full border border-ink/20 bg-ground/90 px-3 py-1 text-xs text-ink/85 backdrop-blur transition-colors hover:border-ink/50 hover:text-ink"
 							>
 								<X className="h-3 w-3" />
-								<span>Clear selection</span>
+								<span>{translate("Clear selection")}</span>
 							</button>
 							{pinnedIdx == null && hasAnyOverlay && (
-								<span className="hidden rounded-full border border-white/10 bg-[#16171d]/85 px-3 py-1 text-[11px] text-white/70 backdrop-blur | sm:inline-block">
+								<span className="hidden rounded-full border border-ink/10 bg-ground/85 px-3 py-1 text-[11px] text-ink/70 backdrop-blur | sm:inline-block">
 									{activeLens
 										? activeLens.banner
 										: selectedGroup || selectedSecondary
@@ -3271,10 +3413,10 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 														" · ",
 													)} (${overlayNodeSet?.size ?? 0}) · ${
 														clusterStageActive
-															? "pick a cluster"
+															? translate("pick a cluster")
 															: selectedSub
-																? `${subgroups.find((sg) => sg.code === selectedSub)?.label ?? ""} · click any dot`
-																: "click any dot"
+																? `${subgroups.find((sg) => sg.code === selectedSub)?.label ?? ""} · ${translate("click any dot")}`
+																: translate("click any dot")
 													}`
 											: null}
 								</span>
@@ -3284,37 +3426,36 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 
 					{/* Floating zoom controls (hidden in ?clean=1 capture mode) */}
 					{!cleanCapture && (
-						<div className={`absolute bottom-3 right-3 items-center gap-1 ${embedded && zoomPct <= 100 ? "hidden md:flex" : "flex"} rounded-full border border-white/15 bg-[#16171d]/90 px-1.5 py-1 text-xs backdrop-blur`}>
+						<div className={`absolute bottom-3 right-3 items-center gap-1 ${embedded && !zoomedIn ? "hidden md:flex" : "flex"} rounded-full border border-ink/15 bg-ground/90 px-1.5 py-1 text-xs backdrop-blur`}>
 							<button
 								type="button"
 								onClick={() =>
 									zoomAt(1 / 1.35, geomRef.current.w / 2, geomRef.current.h / 2)
 								}
-								aria-label="Zoom out"
-								className="h-8 w-8 rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+								aria-label={translate("Zoom out")}
+								className="h-8 w-8 rounded-full text-ink/80 hover:bg-ink/10 hover:text-ink"
 							>
 								−
 							</button>
-							<span className="min-w-[3rem] text-center text-[11px] tabular-nums text-white/70">
-								{zoomPct}%
-							</span>
+							{/* Its text comes from `showZoom` */}
+							<span ref={zoomLabelRef} className="min-w-[3rem] text-center text-[11px] tabular-nums text-ink/70" />
 							<button
 								type="button"
 								onClick={() =>
 									zoomAt(1.35, geomRef.current.w / 2, geomRef.current.h / 2)
 								}
-								aria-label="Zoom in"
-								className="h-8 w-8 rounded-full text-white/80 hover:bg-white/10 hover:text-white"
+								aria-label={translate("Zoom in")}
+								className="h-8 w-8 rounded-full text-ink/80 hover:bg-ink/10 hover:text-ink"
 							>
 								+
 							</button>
-							{zoomPct > 100 && (
+							{zoomedIn && (
 								<button
 									type="button"
 									onClick={clearSelection}
-									className="ml-0.5 rounded-full border border-white/15 px-2 py-0.5 text-[11px] text-white/75 hover:border-white/40 hover:text-white"
+									className="ml-0.5 rounded-full border border-ink/15 px-2 py-0.5 text-[11px] text-ink/75 hover:border-ink/40 hover:text-ink"
 								>
-									Reset
+									{translate("Reset")}
 								</button>
 							)}
 						</div>
@@ -3325,7 +3466,7 @@ export function RadialAtlas<N extends RadialAtlasNode>({
 				{/* Right detail sidebar */}
 				{!hideSidebar && renderSidebar && (
 					<aside
-						className={`min-w-0 max-w-full break-words border-t border-white/10 pt-4 | lg:overflow-y-auto lg:border-l lg:border-t-0 lg:pl-5 lg:pt-1 ${
+						className={`min-w-0 max-w-full break-words border-t border-ink/10 pt-4 | lg:overflow-y-auto lg:border-l lg:border-t-0 lg:pl-5 lg:pt-1 ${
 							isFullscreen || fullViewport
 								? "lg:h-full lg:min-h-0"
 								: "lg:h-[620px]"

@@ -1,3 +1,4 @@
+import { t as translate } from "./i18n";
 import type { OrgGraphPayload } from "./payload";
 
 /**
@@ -5,30 +6,53 @@ import type { OrgGraphPayload } from "./payload";
  * link counts all use this, so they cannot disagree about what is linked or what it means.
  */
 
-/** Link type -> [read from the source, read from the target]. The order is the display order. */
+/** Link type -> [read from the source, read from the target]. The order is the display order. In English, as they are keys too: views translate them. @words */
 const VERBS = {
   part_of: ["Part of", "Contains"],
   serves: ["Serves", "Served by"],
   sells_through: ["Sells through", "Sells"],
   made_with: ["Made with", "Used to make"],
   uses: ["Uses", "Used by"],
+  expresses: ["Expresses", "Expressed in"],
   feeds: ["Feeds", "Fed by"],
   performed_by: ["Performed by", "Performs"],
   owned_by: ["Owned by", "Owns"],
   member: ["People", "Member of"],
   competes_with: ["Competes with", "Competes with"],
   constrained_by: ["Constrained by", "Constrains"],
+  at_stage: ["At stage", "Now at this stage"],
+  affects: ["Affects", "Affected by"],
+  // Between public bodies
+  coordinates: ["Coordinates", "Coordinated by"],
+  linked_to: ["Attached to", "Has attached"],
+  audits: ["Audits", "Audited by"],
+  checks: ["Reviews acts of", "Acts reviewed by"],
+  regulates: ["Regulates", "Regulated by"],
+  appoints: ["Appoints members of", "Members appointed by"],
+  approves_appointment: ["Approves appointments to", "Appointments approved by"],
+  legislates_with: ["Legislates with", "Legislates with"],
+  funds: ["Funds", "Funded by"],
+  trains: ["Trains people from", "People trained by"],
+  provides_evidence_to: ["Produces evidence for", "Uses evidence from"],
+  operates_for: ["Runs systems for", "Systems run by"],
+  delivers_with: ["Delivers with", "Delivers with"],
   implemented_by: ["Used in", "Runs on"],
+  offered_by: ["Offered by", "Offers"],
   augments: ["Upgrades", "Upgraded by"],
   replaces: ["Displaces", "Displaced by"],
   enables_new: ["Unlocks", "Unlocked by"],
   touches: ["Touches", "Signals"],
+  ahead: ["Touches", "Coming up"],
   about: ["About", "Signals"],
   groups: ["Groups", "Grouped in"],
   implies: ["Follows from", "Implies"],
   impacts: ["Impacts", "Impacted by"],
+  advances: ["Works towards", "Reached through"],
   measures: ["Measures", "Measured by"],
   watches: ["Watches", "Watched by"],
+  written_for: ["Written for", "Briefs"],
+  issue_of: ["Issue of", "Issues"],
+  tells: ["Tells about", "Told in"],
 } satisfies Record<string, [string, string]>;
 /** Each one has its meaning in `glossary.ts`. */
 export type LinkName = keyof typeof VERBS;
@@ -111,15 +135,23 @@ function allLinks(payload: OrgGraphPayload): Link[] {
     add("owned_by", n.id, n.responsible);
     for (const p of n.people ?? []) add("member", n.id, typeof p === "string" ? p : p.id);
   }
+  // A company outside the organization does not run a technology for it: it offers it.
+  const outside = new Set(
+    (payload.company_map?.nodes ?? []).filter((n) => n.class === "player").map((n) => n.id),
+  );
   for (const t of payload.technologies) {
     add("owned_by", t.tech_id, t.owner_node_id);
     for (const o of t.overlaps ?? []) {
-      add(o.kind, t.tech_id, o.node_id, { note: o.note || undefined });
+      const type = o.kind === "implemented_by" && outside.has(o.node_id) ? "offered_by" : o.kind;
+      add(type, t.tech_id, o.node_id, { note: o.note || undefined });
     }
   }
   for (const s of payload.signals) {
     for (const id of s.target_node_ids ?? []) add("touches", s.id, id);
     for (const id of s.tech_ids) add("about", s.id, id);
+  }
+  for (const u of payload.upcoming ?? []) {
+    for (const id of u.target_node_ids ?? []) add("ahead", u.id, id);
   }
   for (const t of payload.themes ?? []) {
     for (const id of t.signal_ids) add("groups", t.id, id);
@@ -131,9 +163,21 @@ function allLinks(payload: OrgGraphPayload): Link[] {
     add("impacts", i.id, i.challenge_id);
     for (const id of i.target_node_ids ?? []) add("impacts", i.id, id);
   }
+  for (const c of payload.challenges) {
+    for (const id of c.target_node_ids ?? []) add("advances", id, c.id);
+  }
   for (const m of payload.measures ?? []) add("measures", `measure:${m.metric}`, m.node_id);
   for (const w of payload.watchlists ?? []) {
     for (const id of w.target_node_ids ?? []) add("watches", `watchlist:${w.id}`, id);
+  }
+  for (const b of payload.briefs ?? []) {
+    for (const id of b.audience_ids) add("written_for", b.id, id);
+    add("issue_of", b.id, b.series_id);
+    for (const i of b.items) {
+      for (const id of i.signal_ids) add("tells", b.id, id);
+      add("tells", b.id, i.implication_id);
+      add("tells", b.id, i.upcoming_id);
+    }
   }
   return out;
 }
@@ -191,7 +235,7 @@ export function buildRelations(
     const a = classOf.get(from);
     const b = classOf.get(to);
     if (a && b) {
-      const pair = `${sentence(a)} → ${b}`;
+      const pair = `${translate(sentence(a))} → ${translate(sentence(b)).toLowerCase()}`;
       t.pairs.set(pair, (t.pairs.get(pair) ?? 0) + 1);
     }
   }

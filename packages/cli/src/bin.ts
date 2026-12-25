@@ -1,11 +1,26 @@
 #!/usr/bin/env node
+import fs from "node:fs";
+import path from "node:path";
 import {
+  InvariantRefusal,
   SignalPocketSchema,
+  acceptCollected,
+  briefCandidates,
+  collectedWaiting,
   createSampleRegistry,
+  exportEvidence,
   loadOrgRepo,
   loadTechRegistry,
+  moveBrief,
+  releaseView,
+  viewName,
+  viewPagesOf,
+  pullOrg,
+  pushOrg,
+  renderBrief,
   resolveHomeDir,
   resolveOrgRepoDir,
+  resolveRegistryPath,
   runCollectSignals,
   runCompetencyTestsSkill,
   runDetectGapsSkill,
@@ -14,9 +29,16 @@ import {
   runMapUrlSkill,
   runOnboardSkill,
   runRefreshAllSkill,
+  runStageMap,
   runSyncStarlingsSkill,
+  runPanel,
+  runWeeklySignals,
+  searchRequestFor,
   triageProposalItem,
   validateOrgRepo,
+  verifyAuditLog,
+  weeklyMail,
+  writeJsonFile,
 } from "@signals-ontology/core";
 import { exportTechRegistryFromCms } from "./export-registry.js";
 import { seedFourPilots } from "./seed-pilots.js";
@@ -59,16 +81,26 @@ function printHelp(): void {
 
 Usage:
   signals-ontology export-registry [--home <dir>] [--token <token>]
+  signals-ontology export-evidence [--home <dir>]
   signals-ontology seed-pilots [--home <dir>]
   signals-ontology map-url <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--home <dir>]
-  signals-ontology discover-signals <org> [--pocket <events|legislation|competition|tech>] [--model <spec>] [--home <dir>]
+  signals-ontology discover-signals <org> [--pocket <events|legislation|competition|tech|association-moments|culture>] [--model <spec>] [--home <dir>]
   signals-ontology collect-signals <org> [--watchlist <id>] [--urls <a,b>] [--days <n>] [--max <n>] [--per-source <n>] [--again] [--list] [--model <spec>] [--home <dir>]
+  signals-ontology search-request <org> [--watchlist <id>] [--days <n>] [--home <dir>]   what an outside engine gets to see (decision 0012)
   signals-ontology explain-signals <org> [--model <spec>] [--home <dir>]
+  signals-ontology weekly-signals [<org> ...] [--days <n>] [--out <dir>] [--failure <text>] [--no-sync] [--model <spec>] [--home <dir>]
+  signals-ontology panel <org> [--home <dir>]                                 is a track of panel/panel.json getting stronger or weaker
+  signals-ontology accept-signals <org> [--list] [--except <signalId,signalId>] [--reason <text>] [--actor <name>] [--home <dir>]
+  signals-ontology stage <org> --file <payload.json> [--home <dir>]
+  signals-ontology brief <org> --for <item> [--days <n>]                      what the next brief for one reader can hold
+  signals-ontology view <org> --id <view> [--release --actor <name>]          a page for people who may not open the map
+  signals-ontology brief <org> --id <brief> [--html <file>] [--approve --actor <name>] [--sent]
   signals-ontology validate <org> [--home <dir>]
+  signals-ontology audit-log <org> [--home <dir>]                            is the audit log whole, or did someone edit it (decision 0013)
   signals-ontology detect-gaps <org> [--home <dir>]
   signals-ontology triage <org> [--proposal <id>] [--accept-all] [--accept <itemId>] [--dismiss <itemId> --reason <text>] [--actor <name>] [--home <dir>]
   signals-ontology run-tests <org> [--model <spec>] [--structural-only] [--home <dir>]
-  signals-ontology sync-starlings <org> [--from-dir <dir>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push] [--home <dir>]
+  signals-ontology sync-starlings <org> [--from-dir <dir>] [--from-url <url>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push] [--home <dir>]
   signals-ontology onboard <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--skip-probe] [--home <dir>]
   signals-ontology refresh-all [--home <dir>]
 
@@ -97,6 +129,14 @@ async function main(): Promise<void> {
     console.log(
       `Exported ${res.techCount} technologies (${res.connectionCount} connections) to ${res.registryPath}`,
     );
+    return;
+  }
+
+  if (command === "export-evidence") {
+    const { items, maps } = exportEvidence(homeDir);
+    const out = path.join(path.dirname(resolveRegistryPath(homeDir)), "evidence-items.json");
+    writeJsonFile(out, items);
+    console.log(`Exported ${items.length} pages from ${maps} maps to ${out}`);
     return;
   }
 
@@ -150,7 +190,7 @@ async function main(): Promise<void> {
     const orgSlug = positional[0];
     if (!orgSlug)
       throw new Error(
-        "Usage: discover-signals <org> [--pocket events|legislation|competition|tech] [--model <spec>]",
+        "Usage: discover-signals <org> [--pocket events|legislation|competition|tech|association-moments|culture] [--model <spec>]",
       );
     const pocket = SignalPocketSchema.parse(flagString(flags, "pocket") ?? "tech");
     const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
@@ -213,6 +253,19 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === "search-request") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: search-request <org> [--watchlist <id>] [--days <n>]");
+    const { request, leftOut } = searchRequestFor(resolveOrgRepoDir(homeDir, orgSlug), {
+      watchlistId: flagString(flags, "watchlist"),
+      days: flagString(flags, "days") ? Number(flagString(flags, "days")) : undefined,
+    });
+    console.log(JSON.stringify(request, null, 2));
+    // Apart from the request, so a pipe never carries it.
+    for (const l of leftOut) console.error(`left out  ${l.what}: ${l.why}`);
+    return;
+  }
+
   if (command === "explain-signals") {
     const orgSlug = positional[0];
     if (!orgSlug) throw new Error("Usage: explain-signals <org> [--model <spec>]");
@@ -229,6 +282,131 @@ async function main(): Promise<void> {
     return;
   }
 
+  if (command === "panel") {
+    const { strength, failures } = await runPanel({ repoDir: resolveOrgRepoDir(homeDir, positional[0] ?? ""), homeDir });
+    for (const f of failures) console.error(f);
+    if (!strength) throw new Error("Nothing was measured. Does the map have a panel/panel.json?");
+    console.log(`${strength.stories.recent} stories of ${strength.newsrooms} newsrooms, ${strength.recent.from} to ${strength.recent.to}`);
+    for (const t of strength.tracks) console.log([t.trend, t.name, `${t.before} > ${t.recent}`, `${t.ratio}x (${t.low} to ${t.high})`, `${t.newsrooms} newsrooms`].join("\t"));
+    return;
+  }
+
+  if (command === "weekly-signals") {
+    // The sample registry would fail every map, so a machine without the real one stops here.
+    const registry = loadTechRegistry(homeDir);
+    if (!registry) throw new Error(`No technology registry in ${homeDir}. Run export-registry.`);
+    const report = await runWeeklySignals({
+      homeDir,
+      registry,
+      modelSpec: flagString(flags, "model") ?? "claude:sonnet",
+      orgs: positional.length > 0 ? positional : undefined,
+      days: flagString(flags, "days") ? Number(flagString(flags, "days")) : undefined,
+      sync: !flags["no-sync"],
+      review: !flags["no-review"],
+      log: (line) => console.log(line),
+    });
+    const failure = flagString(flags, "failure");
+    if (failure) report.failures.push(failure);
+    const mail = weeklyMail(report);
+    const out = flagString(flags, "out");
+    if (out) {
+      const dir = path.resolve(process.env.INIT_CWD ?? ".", out);
+      writeJsonFile(path.join(dir, "report.json"), report);
+      writeJsonFile(path.join(dir, "mail.json"), mail);
+    } else console.log(`\n${mail.subject}\n\n${mail.text}`);
+    return;
+  }
+
+  if (command === "accept-signals") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: accept-signals <org> [--list] [--except <id,id>]");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    if (!flags["no-sync"]) pullOrg(repoDir);
+    if (flags.list) {
+      for (const i of collectedWaiting(loadOrgRepo(repoDir)))
+        console.log(`${i.id}\n  ${i.date}  ${i.title}\n  ${i.line}\n  ${i.url}`);
+      return;
+    }
+    const { accepted, dismissed, refused } = acceptCollected(repoDir, {
+      except: flagString(flags, "except")?.split(",").filter(Boolean),
+      reason: flagString(flags, "reason"),
+      actor: flagString(flags, "actor") ?? process.env.USER ?? "human",
+    });
+    if (!flags["no-sync"]) pushOrg(repoDir);
+    for (const i of accepted) console.log(`accepted  ${i.title}`);
+    for (const i of dismissed) console.log(`dismissed  ${i.title}`);
+    for (const i of refused) console.log(`refused  ${i.title}\n  ${i.why}`);
+    if (refused.length) process.exitCode = 1;
+    if (accepted.length + dismissed.length + refused.length === 0)
+      console.log("Nothing waits for review.");
+    return;
+  }
+
+  if (command === "stage") {
+    const orgSlug = positional[0];
+    const file = flagString(flags, "file");
+    if (!orgSlug || !file) throw new Error("Usage: stage <org> --file <payload.json>");
+    const payload = JSON.parse(
+      fs.readFileSync(path.resolve(process.env.INIT_CWD ?? ".", file), "utf8"),
+    );
+    console.log(JSON.stringify(runStageMap({ orgSlug, payload, homeDir }), null, 2));
+    return;
+  }
+
+  if (command === "view") {
+    const orgSlug = positional[0];
+    const id = flagString(flags, "id");
+    if (!orgSlug || !id) throw new Error("Usage: view <org> --id <view> [--release --actor <name>]");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    if (flags.release) {
+      const by = flagString(flags, "actor");
+      if (!by) throw new Error("Say who in the organization releases it: --actor <name>");
+      releaseView(repoDir, id, by);
+    }
+    const view = viewPagesOf(repoDir).find((v) => v.name === viewName(id));
+    if (!view) throw new Error(`No view ${id}`);
+    for (const s of view.slices) console.log(`${s.title}: ${s.changes.length} changes, ${s.ideas.length} ideas`);
+    console.log(`${view.title}: ${view.draft ? "draft" : "released"}`);
+    return;
+  }
+
+  if (command === "brief") {
+    const orgSlug = positional[0];
+    const reader = flagString(flags, "for");
+    const id = flagString(flags, "id");
+    if (!orgSlug || (!reader && !id))
+      throw new Error("Usage: brief <org> --for <item> | --id <brief>");
+    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    if (reader) {
+      const days = flagString(flags, "days");
+      const found = briefCandidates(loadOrgRepo(repoDir), reader, {
+        days: days ? Number(days) : undefined,
+      });
+      for (const { signal, implication, upcoming } of found) {
+        console.log(
+          `${signal.observed_at.slice(0, 10)}  ${signal.title}\n  ${signal.id}  ${implication.id}\n  ${implication.impact_summary}`,
+        );
+        for (const u of upcoming) console.log(`  ${u.date}  ${u.title}  ${u.id}`);
+      }
+      console.log(`${found.length} signals for ${reader}`);
+      return;
+    }
+    if (flags.approve) {
+      const by = flagString(flags, "actor");
+      if (!by) throw new Error("Say who approves it: --actor <name>");
+      moveBrief(repoDir, id!, { status: "approved", by });
+    }
+    if (flags.sent) moveBrief(repoDir, id!, { status: "sent" });
+    const snap = loadOrgRepo(repoDir);
+    const brief = snap.briefs.find((b) => b.id === id);
+    if (!brief) throw new Error(`No brief ${id}`);
+    const html = flagString(flags, "html");
+    if (html)
+      fs.writeFileSync(path.resolve(process.env.INIT_CWD ?? ".", html), renderBrief(brief, snap));
+    console.log(`${brief.date}  ${brief.title}: ${brief.status}, ${brief.items.length} items`);
+    return;
+  }
+
   if (command === "validate") {
     const orgSlug = positional[0];
     if (!orgSlug) throw new Error("Usage: validate <org>");
@@ -237,6 +415,15 @@ async function main(): Promise<void> {
     const res = validateOrgRepo(repoDir, registry);
     console.log(JSON.stringify(res, null, 2));
     if (!res.ok) process.exitCode = 1;
+    return;
+  }
+
+  if (command === "audit-log") {
+    const orgSlug = positional[0];
+    if (!orgSlug) throw new Error("Usage: audit-log <org>");
+    const issues = verifyAuditLog(resolveOrgRepoDir(homeDir, orgSlug));
+    console.log(JSON.stringify({ ok: issues.length === 0, issues }, null, 2));
+    if (issues.some((i) => i.severity === "error")) process.exitCode = 1;
     return;
   }
 
@@ -271,16 +458,26 @@ async function main(): Promise<void> {
 
     if (flags["accept-all"]) {
       let lastSha: string | null = null;
+      const refused: string[] = [];
       for (const item of proposal.items) {
         if (item.triage.status !== "pending") continue;
-        const res = triageProposalItem(repoDir, propId, {
-          itemId: item.item_id,
-          action: "accept",
-          actor,
-        });
-        lastSha = res.commitSha;
+        try {
+          const res = triageProposalItem(repoDir, propId, {
+            itemId: item.item_id,
+            action: "accept",
+            actor,
+          });
+          lastSha = res.commitSha;
+        } catch (err) {
+          if (!(err instanceof InvariantRefusal)) throw err;
+          refused.push(`refused  ${item.item_id}\n  ${err.message}`);
+        }
       }
-      console.log(`Accepted all pending items in ${propId} (HEAD ${lastSha ?? "unchanged"}).`);
+      for (const line of refused) console.log(line);
+      if (refused.length) process.exitCode = 1;
+      console.log(
+        `Accepted ${refused.length ? "the other" : "all"} pending items in ${propId} (HEAD ${lastSha ?? "unchanged"}).`,
+      );
       return;
     }
 
@@ -326,13 +523,14 @@ async function main(): Promise<void> {
     const orgSlug = positional[0];
     if (!orgSlug) {
       throw new Error(
-        "Usage: sync-starlings <org> [--from-dir <dir>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push]",
+        "Usage: sync-starlings <org> [--from-dir <dir>] [--from-url <url>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push]",
       );
     }
     const result = await runSyncStarlingsSkill({
       orgSlug,
       homeDir,
       fromDir: flagString(flags, "from-dir"),
+      fromUrl: flagString(flags, "from-url"),
       mcpUrl: flagString(flags, "mcp-url"),
       starlingsHome: flagString(flags, "starlings"),
       dryRun: Boolean(flags["dry-run"]),

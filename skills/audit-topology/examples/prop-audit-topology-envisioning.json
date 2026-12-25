@@ -4,7 +4,7 @@
   "model": "deterministic-scanner-v0",
   "origin": "internal_context",
   "created_at": "2026-12-25T11:13:42.813Z",
-  "rationale": "Discovered 15 third-party vendors and 2 candidate invariants across 34 local repositories (env var names & deploy configs only; no secret values read).",
+  "rationale": "Discovered 14 third-party vendors and 2 candidate invariants across 34 local repositories (env var names & deploy configs only; no secret values read).",
   "status": "pending",
   "items": [
     {
@@ -21,11 +21,10 @@
         "title": "Cloudflare",
         "class": "resource",
         "type": "third_party_vendor",
-        "repo_count": 8,
+        "repo_count": 7,
         "repos": [
           "build",
           "core-web",
-          "event-bff",
           "labs",
           "ncb",
           "radar-shot",
@@ -57,11 +56,10 @@
         "title": "Supabase",
         "class": "resource",
         "type": "third_party_vendor",
-        "repo_count": 7,
+        "repo_count": 6,
         "repos": [
           "core-oss",
           "core-web",
-          "event-bff",
           "hindsight",
           "hobb",
           "research",
@@ -104,11 +102,10 @@
         "title": "Vercel",
         "class": "resource",
         "type": "third_party_vendor",
-        "repo_count": 7,
+        "repo_count": 6,
         "repos": [
           "build",
           "core-web",
-          "event-bff",
           "factory",
           "ncb",
           "research-oss",
@@ -204,10 +201,9 @@
         "title": "Slack",
         "class": "resource",
         "type": "third_party_vendor",
-        "repo_count": 4,
+        "repo_count": 3,
         "repos": [
           "core-web",
-          "event-bff",
           "research",
           "www"
         ],
@@ -296,10 +292,9 @@
         "title": "Google / Gemini",
         "class": "resource",
         "type": "third_party_vendor",
-        "repo_count": 2,
+        "repo_count": 1,
         "repos": [
-          "core-web",
-          "event-bff"
+          "core-web"
         ],
         "signals": [
           "env:GOOGLE_CLIENT_ID",
@@ -331,31 +326,6 @@
         ],
         "signals": [
           "env:AISA_API_KEY"
-        ],
-        "verified_date": "2026-12-25",
-        "status": "proposed"
-      }
-    },
-    {
-      "item_id": "item-11",
-      "op": "add",
-      "entity_type": "vendor_dependency",
-      "path": "dependencies/datocms.json",
-      "depends_on": [],
-      "triage": {
-        "status": "pending"
-      },
-      "value": {
-        "id": "vendor-datocms",
-        "title": "DatoCMS",
-        "class": "resource",
-        "type": "third_party_vendor",
-        "repo_count": 1,
-        "repos": [
-          "event-bff"
-        ],
-        "signals": [
-          "env:DATOCMS_API_TOKEN"
         ],
         "verified_date": "2026-12-25",
         "status": "proposed"
@@ -481,7 +451,7 @@
         "id": "inv-service-role-blast-radius",
         "title": "service-role-blast-radius",
         "severity": "high",
-        "summary": "SUPABASE_SERVICE_ROLE_KEY referenced across 7 repos (core-oss, core-web, event-bff, hindsight, hobb, research, www). Restrict to server-side BFF/worker repos.",
+        "summary": "SUPABASE_SERVICE_ROLE_KEY referenced across 6 repos (core-oss, core-web, hindsight, hobb, research, www). Restrict to server-side code.",
         "enforcement": "advisory",
         "target_node_ids": [],
         "status": "proposed"

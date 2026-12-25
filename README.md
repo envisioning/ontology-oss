@@ -1,7 +1,7 @@
 # Envisioning Ontology
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-black.svg)](LICENSE)
-[![Live Demo](https://img.shields.io/badge/Live%20Demo-ontology.envisioning.com-D6F249?labelColor=111111)](https://ontology.envisioning.com)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-map.envisioning.com-D6F249?labelColor=111111)](https://map.envisioning.com)
 
 **One governed memory for your organization.**  
 An open-source, Git-backed organizational ontology engine and 3-view visualization tool (**Isometric**, **Radial**, **Stack**) that connects your internal operational model to canonical technologies and live external signals.
@@ -11,7 +11,7 @@ An open-source, Git-backed organizational ontology engine and 3-view visualizati
 - **Own your data:** Plain-text JSON/YAML in a Git repository you control. Zero vendor lock-in.
 - **Model-agnostic:** Plug in Claude, Gemini, Codex, or your own API keys via `ModelAdapter`.
 - **Human-in-the-loop:** Agents stage diffs in `proposals/` — never mutating canonical entities directly.
-- **Live demo:** [ontology.envisioning.com](https://ontology.envisioning.com)
+- **Live demo:** [map.envisioning.com](https://map.envisioning.com)
 
 ---
 
@@ -78,7 +78,8 @@ your-workspace/
         ├── implications/*.json   # Directed links: signal/tech -> target_node_ids
         ├── proposals/*.json      # Agent-staged diffs awaiting human triage
         ├── rejections.jsonl      # Dismissal reasons (feeds future scans)
-        └── audit.jsonl           # Append-only actor/change log
+        ├── invariants/*.json     # Rules a change may not break (advisory, gate, hard_reject)
+        └── audit.jsonl           # Append-only actor/change log, each line fingerprints the one before
 ```
 
 You can copy `examples/` as a starting template and edit the JSON/YAML files directly.
@@ -125,4 +126,4 @@ SIGNALS_HOME=./examples pnpm --silent mcp
 
 Want a calibrated 6-layer ontology anchored to Envisioning's full **1,600+ emerging technology canon** (dated since 2010), continuous verified perimeter monitoring, or on-prem / hosted deployment?
 
-Learn more at **[envisioning.com/ontology](https://www.envisioning.com/ontology)**.
+Learn more at **[envisioning.com/map](https://www.envisioning.com/map)**.

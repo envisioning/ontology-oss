@@ -16,7 +16,7 @@ export interface AdapterRequest {
   allowWeb?: boolean;
   timeoutMs?: number;
   /** Optional hint for deterministic mock responses. */
-  mockKind?: "map-url" | "run-tests" | "generic";
+  mockKind?: "map-url" | "run-tests" | "collect" | "generic";
   mockContext?: Record<string, unknown>;
 }
 
@@ -28,6 +28,8 @@ export interface AdapterResult {
   resolvedModel: string;
   cliVersion: string;
   webSearchRequests: number | null;
+  /** Read and written, when the CLI says so */
+  tokens?: number;
   error?: string;
 }
 
@@ -97,3 +99,5 @@ export async function runModelAdapter(request: AdapterRequest): Promise<AdapterR
   }
   return runCliAdapter(request);
 }
+
+export { type BudgetLimits, RunBudget } from "./budget.js";

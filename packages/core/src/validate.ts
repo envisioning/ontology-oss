@@ -1,6 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { TechRegistryIndex } from "./registry.js";
+import { verifyAuditLog } from "./audit-log.js";
+import { loadActiveInvariants, RULES_WITH_CHECK } from "./invariants.js";
+import { briefIssues } from "./brief.js";
+import { loadCompanyMap } from "./company-map.js";
+import { viewIssues } from "./view.js";
 import { mapNodeIssues } from "./map-node.js";
 import { loadOrgRepo } from "./repo.js";
 import {
@@ -11,10 +16,12 @@ import {
   MeasureSchema,
   OrganizationSchema,
   type Proposal,
+  type ProposalItem,
   SignalSchema,
   StateInvariantSchema,
   TechnologyRefSchema,
   ThemeSchema,
+  UpcomingSchema,
   VendorDependencySchema,
 } from "./schemas.js";
 
@@ -24,6 +31,35 @@ export interface ValidationIssue {
   message: string;
   entity_id?: string;
 }
+
+/** The folder each kind of item is written to. A node has none: it goes into the map file. */
+const ITEM_FOLDERS: Record<Exclude<EntityType, "organization" | "node">, string> = {
+  challenge: "challenges",
+  technology: "technologies",
+  signal: "signals",
+  theme: "themes",
+  upcoming: "upcoming",
+  implication: "implications",
+  vendor_dependency: "dependencies",
+  invariant: "invariants",
+};
+
+/** What is wrong with the file an item asks for, or null. It keeps an item in its own folder. */
+export function itemPathIssue(item: Pick<ProposalItem, "item_id" | "entity_type" | "path">) {
+  if (item.entity_type === "node") return null;
+  if (item.entity_type === "organization")
+    return item.path === "org.json"
+      ? null
+      : `Item '${item.item_id}' (organization) must have the path org.json, not '${item.path}'.`;
+  const folder = ITEM_FOLDERS[item.entity_type];
+  const [dir, file, ...rest] = item.path.split("/");
+  return dir === folder && rest.length === 0 && /^[A-Za-z0-9_][A-Za-z0-9._-]*\.json$/.test(file ?? "")
+    ? null
+    : `Item '${item.item_id}' (${item.entity_type}) must have a path like ${folder}/<name>.json, not '${item.path}'.`;
+}
+
+/** Where a number comes from when nobody measured or published it */
+const INVENTED = /simulat|estimat|model+ed|assum|illustrat|example|placeholder/i;
 
 export interface ValidationResult {
   ok: boolean;
@@ -46,6 +82,9 @@ export function validateEntityPayload(entityType: EntityType, value: unknown): v
       return;
     case "theme":
       ThemeSchema.parse(value);
+      return;
+    case "upcoming":
+      UpcomingSchema.parse(value);
       return;
     case "implication":
       ImplicationSchema.parse(value);
@@ -83,9 +122,65 @@ export function validateOrgRepo(
     };
   }
 
+  issues.push(...verifyAuditLog(repoDir));
+
+  try {
+    for (const rule of loadActiveInvariants(repoDir)) {
+      if (RULES_WITH_CHECK.includes(rule.id)) continue;
+      issues.push({
+        severity: rule.enforcement === "advisory" ? "warning" : "error",
+        code: "invariant_without_check",
+        message: `The rule '${rule.id}' is active, but the engine has no check for it. It stops nothing.`,
+        entity_id: rule.id,
+      });
+    }
+  } catch (err) {
+    issues.push({
+      severity: "error",
+      code: "invalid_invariant_file",
+      message: err instanceof Error ? err.message : String(err),
+    });
+  }
+
   const challengeMap = new Map(snapshot.challenges.map((c) => [c.id, c]));
   const techMap = new Map(snapshot.technologies.map((t) => [t.tech_id, t]));
   const signalMap = new Map(snapshot.signals.map((s) => [s.id, s]));
+
+  // What an organization is does not carry a recent year. A founding year passes, and so does a target such as "Vision 2040".
+  const thisYear = new Date().getUTCFullYear();
+  const dated = (snapshot.org?.summary.match(/\b20\d{2}\b/g) ?? []).find(
+    (y) => Number(y) >= thisYear - 3 && Number(y) <= thisYear,
+  );
+  if (dated) {
+    issues.push({
+      severity: "warning",
+      code: "dated_summary",
+      entity_id: "org.json",
+      message: `The summary names ${dated}. Say what the organization is, and move what is recent to latest_read.`,
+    });
+  }
+
+  // Every sentence of the latest read rests on a signal of this map.
+  for (const { text, signal_ids } of snapshot.org?.latest_read?.sentences ?? []) {
+    if (signal_ids.length === 0) {
+      issues.push({
+        severity: "warning",
+        code: "read_without_signal",
+        entity_id: "org.json",
+        message: `No signal behind this sentence of latest_read: "${text}". Name one in signal_ids, or drop the sentence.`,
+      });
+    }
+    for (const id of signal_ids) {
+      const sig = signalMap.get(id);
+      if (sig && sig.grounding !== "rejected") continue;
+      issues.push({
+        severity: "error",
+        code: sig ? "rejected_signal_ref" : "dangling_signal_ref",
+        entity_id: "org.json",
+        message: `The latest read cites ${sig ? "rejected" : "missing"} signal '${id}'.`,
+      });
+    }
+  }
 
   // Load company-map.json node IDs/slugs when present for target_node_ids validation
   const companyMapPath = path.join(repoDir, "company-map.json");
@@ -93,11 +188,19 @@ export function validateOrgRepo(
   if (fs.existsSync(companyMapPath)) {
     try {
       const rawMap = JSON.parse(fs.readFileSync(companyMapPath, "utf8")) as {
-        nodes?: Array<{ id?: unknown; slug?: unknown }>;
+        nodes?: Array<{ id?: unknown; slug?: unknown; source?: unknown }>;
       };
       if (Array.isArray(rawMap.nodes)) {
         companyMapNodeIds = new Set<string>();
         for (const node of rawMap.nodes) {
+          if (typeof node.source === "string" && /simulat/i.test(node.source)) {
+            issues.push({
+              severity: "error",
+              code: "invented_number",
+              entity_id: String(node.id),
+              message: `Map item '${String(node.id)}' comes from '${node.source}'. Keep only what a source says.`,
+            });
+          }
           if (typeof node.id === "string" && node.id.length > 0) {
             companyMapNodeIds.add(node.id);
           }
@@ -124,7 +227,23 @@ export function validateOrgRepo(
       const trimmed = lines[idx]?.trim() ?? "";
       if (!trimmed) continue;
       try {
-        MeasureSchema.parse(JSON.parse(trimmed));
+        const m = MeasureSchema.parse(JSON.parse(trimmed));
+        if (m.value === null) continue;
+        if (INVENTED.test(m.source)) {
+          issues.push({
+            severity: "error",
+            code: "invented_number",
+            entity_id: m.metric,
+            message: `Measure '${m.metric}' has a value from '${m.source}'. Use a published or measured value, or null.`,
+          });
+        } else if (/^(public)?$/i.test(m.source.trim())) {
+          issues.push({
+            severity: "warning",
+            code: "measure_without_source",
+            entity_id: m.metric,
+            message: `Measure '${m.metric}' does not say where its value was read. Put the page's address in source.`,
+          });
+        }
       } catch (err) {
         issues.push({
           severity: "error",
@@ -304,6 +423,16 @@ export function validateOrgRepo(
       });
     }
 
+    for (const { node_id } of imp.changes ?? []) {
+      if (imp.target_node_ids?.includes(node_id)) continue;
+      issues.push({
+        severity: "error",
+        code: "change_without_target",
+        entity_id: imp.id,
+        message: `Implication '${imp.id}' says what changes for '${node_id}', which is not one of its targets.`,
+      });
+    }
+
     if (companyMapNodeIds && imp.target_node_ids) {
       for (const nodeId of imp.target_node_ids) {
         if (!companyMapNodeIds.has(nodeId)) {
@@ -317,6 +446,9 @@ export function validateOrgRepo(
       }
     }
   }
+
+  issues.push(...briefIssues(snapshot, companyMapNodeIds));
+  if (snapshot.views.length > 0) issues.push(...viewIssues(snapshot, loadCompanyMap(repoDir)?.nodes ?? []));
 
   return {
     ok: issues.every((i) => i.severity !== "error"),
@@ -356,6 +488,16 @@ export function validateProposalAgainstRepo(
         message: `Item '${item.item_id}' (${item.entity_type}) failed schema validation: ${
           err instanceof Error ? err.message : String(err)
         }`,
+      });
+      continue;
+    }
+    const wrongPath = itemPathIssue(item);
+    if (wrongPath) {
+      issues.push({
+        severity: "error",
+        code: "invalid_proposal_item_path",
+        message: wrongPath,
+        entity_id: item.item_id,
       });
       continue;
     }

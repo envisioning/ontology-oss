@@ -3,14 +3,47 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#16171d" />
-    <title>Signals Ontology</title>
+    <meta name="theme-color" content="#1c1d23" />
+    <title>Envisioning Map</title>
     <script>
+      // Light or dark, before anything is drawn. The rest is in theme.ts.
+      try {
+        const kept = localStorage.getItem("ontology-theme");
+        if (kept === "light" || (kept !== "dark" && matchMedia("(prefers-color-scheme: light)").matches)) {
+          document.documentElement.classList.replace("dark", "light");
+          document.querySelector('meta[name="theme-color"]').content = "#f1f2f4";
+        }
+      } catch {}
       if (
         /\/(radial|stack|isometric|layers|layer|shelf|group|node|signals|verify|chat)(\/|$)/.test(location.pathname) ||
         /[?&](view|layer|shelf|group|node|chat)=/.test(location.search)
       )
         document.documentElement.classList.add("deep");
+      // Who gets the welcome sees it before the map: the same rule as `shouldTour`. The build names a map that has one.
+      const root = document.documentElement;
+      const map = root.dataset.welcome;
+      if (map && !root.classList.contains("deep") && !/[?&]updates\b/.test(location.search)) {
+        let seen = null;
+        try {
+          seen = localStorage.getItem("ontology:tour-seen:" + map);
+        } catch {}
+        if (seen === null || /[?&]tour\b/.test(location.search)) root.classList.add("welcome");
+      }
+      // The page is drawn in the language the map opens in (`lang` on <html>). A reader of its other one waits for the app.
+      if (root.dataset.other) {
+        let kept = null;
+        try {
+          kept = localStorage.getItem("ontology:lang:" + root.dataset.map);
+        } catch {}
+        if ((new URLSearchParams(location.search).get("lang") ?? kept) === root.dataset.other) root.classList.add("translated");
+      }
+      // How the reader divided the screen the last time, before anything is drawn. The rest is in panels.ts.
+      try {
+        const kept = JSON.parse(localStorage.getItem("ontology-panels")) || {};
+        if (kept.show === "map" || kept.show === "cards") root.dataset.panels = kept.show;
+        if (kept.side > 0) root.style.setProperty("--side-want", Number(kept.side) + "px");
+        if (kept.review > 0) root.style.setProperty("--review-want", Number(kept.review) + "px");
+      } catch {}
     </script>
   </head>
   <body>

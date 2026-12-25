@@ -263,3 +263,58 @@ describe("Challenge human_override protection", () => {
     assert.equal(saved.human_override?.actor, "michel");
   });
 });
+
+describe("latest_read", () => {
+  const org = (latest_read: unknown) => ({
+    id: "org:x",
+    name: "X",
+    url: "https://www.envisioning.com",
+    sector: "research",
+    summary: "A research institute.",
+    latest_read,
+    updated_at: "2026-12-22T00:00:00.000Z",
+  });
+  const codes = (latest_read: unknown) => {
+    const repoDir = makeTempRepo();
+    writeJsonFile(path.join(repoDir, "org.json"), org(latest_read));
+    writeJsonFile(path.join(repoDir, "signals", "sig-1.json"), {
+      id: "sig-1",
+      title: "s",
+      summary: "s",
+      observed_at: "2026-12-01",
+      grounding: "pending",
+      sources: [],
+    });
+    return validateOrgRepo(repoDir).issues.map((i) => i.code);
+  };
+
+  it("wants a signal behind every sentence", () => {
+    const as_of = "2026-12-22";
+    assert.deepEqual(codes({ sentences: [{ text: "a", signal_ids: ["sig-1"] }], as_of }), []);
+    assert.deepEqual(codes({ sentences: [{ text: "a" }], as_of }), ["read_without_signal"]);
+    assert.deepEqual(codes({ sentences: [{ text: "a", signal_ids: ["sig-2"] }], as_of }), ["dangling_signal_ref"]);
+    assert.deepEqual(codes({ text: "The older form.", as_of }), ["read_without_signal"]);
+  });
+});
+
+describe("numbers", () => {
+  it("fails on an invented value and warns when the source is not named", () => {
+    const repoDir = makeTempRepo();
+    const row = (metric: string, value: number | null, source: string) =>
+      JSON.stringify({ metric, label: metric, value, as_of: "2026-12-22", source });
+    fs.writeFileSync(
+      path.join(repoDir, "measures.jsonl"),
+      [
+        row("a", 1, "simulated"),
+        row("b", 1, "public"),
+        row("c", 1, "https://www.cbs.nl"),
+        row("d", null, "simulated"),
+      ].join("\n"),
+    );
+    const found = validateOrgRepo(repoDir).issues.filter((i) => /^[abcd]$/.test(i.entity_id ?? ""));
+    assert.deepEqual(
+      found.map((i) => `${i.entity_id} ${i.code}`),
+      ["a invented_number", "b measure_without_source"],
+    );
+  });
+});

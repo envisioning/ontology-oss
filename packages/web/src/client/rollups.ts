@@ -1,5 +1,7 @@
 import { TEAM_TYPES } from "./atlas-data";
 import { licensesOf, soldInDate } from "./commercial";
+import type { FactLabel } from "./glossary";
+import { t as say, tn } from "./i18n";
 import { formatMoney } from "./node-facts";
 import type { OrgGraphPayload } from "./payload";
 
@@ -8,7 +10,7 @@ type RollupTone = "good" | "warn" | "sky" | "neutral";
 export interface NodeRollup {
   badge?: string;
   badgeTone?: RollupTone;
-  chips: Array<{ label: string; value: string; tone?: RollupTone }>;
+  chips: Array<{ label: FactLabel; value: string; tone?: RollupTone }>;
 }
 
 /** Numbers an item gets from what it is linked to: clients of a segment, processes of a person. */
@@ -71,7 +73,7 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       const clientCount = clientIds.size;
       const signedFmt = formatMoney(signedEur);
       const pipelineFmt = formatMoney(pipelineEur);
-      const clientLabel = `${clientCount} client${clientCount === 1 ? "" : "s"}`;
+      const clientLabel = tn(clientCount, "{n} client", "{n} clients");
       const badge =
         clientCount > 0
           ? signedFmt
@@ -110,8 +112,8 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       const pipelineFmt = formatMoney(n.pipeline);
       const badge =
         signedFmt ??
-        (earliestRenewal ? `Renews ${earliestRenewal}` : undefined) ??
-        (engIds.size > 0 ? `${engIds.size} engagement${engIds.size === 1 ? "" : "s"}` : undefined) ??
+        (earliestRenewal ? say("Renews {date}", { date: earliestRenewal }) : undefined) ??
+        (engIds.size > 0 ? tn(engIds.size, "{n} engagement", "{n} engagements") : undefined) ??
         pipelineFmt ??
         undefined;
       const chips: NodeRollup["chips"] = [];
@@ -155,7 +157,7 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       const pipelineFmt = formatMoney(pipelineEur);
       const badge =
         signedFmt ??
-        (activeCount > 0 ? `${activeCount} client${activeCount === 1 ? "" : "s"}` : undefined) ??
+        (activeCount > 0 ? tn(activeCount, "{n} client", "{n} clients") : undefined) ??
         pipelineFmt ??
         undefined;
       map.set(n.id, {
@@ -179,8 +181,8 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       }
       const performerCount = performerIds.size;
       const parts: string[] = [];
-      if (stepCount > 0) parts.push(`${stepCount} step${stepCount === 1 ? "" : "s"}`);
-      if (performerCount === 1) parts.push("1 performer");
+      if (stepCount > 0) parts.push(tn(stepCount, "{n} step", "{n} steps"));
+      if (performerCount === 1) parts.push(say("1 performer"));
       const badge = parts.length > 0 ? parts.join(" · ") : undefined;
       const chips: NodeRollup["chips"] = [];
       if (stepCount > 0) {
@@ -189,7 +191,7 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       if (performerCount > 0) {
         chips.push({
           label: "Performers",
-          value: performerCount === 1 ? "Only one" : String(performerCount),
+          value: performerCount === 1 ? say("Only one") : String(performerCount),
           tone: performerCount === 1 ? "warn" : "neutral",
         });
       }
@@ -219,9 +221,9 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
         : 0;
       const badge =
         processLoad > 0
-          ? `${processLoad} process${processLoad === 1 ? "" : "es"}`
+          ? tn(processLoad, "{n} process", "{n} processes")
           : ownedOfferings > 0
-            ? `${ownedOfferings} offering${ownedOfferings === 1 ? "" : "s"}`
+            ? tn(ownedOfferings, "{n} offering", "{n} offerings")
             : undefined;
       const chips: NodeRollup["chips"] = [];
       if (processLoad > 0) {
@@ -271,15 +273,15 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
         rawCls === "player" && intel?.move_type
           ? `${intel.move_type}${intel.move_date ? ` · ${intel.move_date}` : ""}`
           : rawCls === "player" && playerKids.length > 0
-            ? `${activePlayerKids}/${playerKids.length} active`
+            ? say("{n} active", { n: `${activePlayerKids}/${playerKids.length}` })
             : rawCls === "channel" && sellsCount > 0
-              ? `${sellsCount} offering${sellsCount === 1 ? "" : "s"}`
+              ? tn(sellsCount, "{n} offering", "{n} offerings")
               : rawCls === "player" && competesCount > 0
-                ? `${competesCount} overlap${competesCount === 1 ? "" : "s"}`
+                ? tn(competesCount, "{n} overlap", "{n} overlaps")
                 : sellsCount > 0
-                  ? `${sellsCount} offering${sellsCount === 1 ? "" : "s"}`
+                  ? tn(sellsCount, "{n} offering", "{n} offerings")
                   : competesCount > 0
-                    ? `${competesCount} overlap${competesCount === 1 ? "" : "s"}`
+                    ? tn(competesCount, "{n} overlap", "{n} overlaps")
                     : undefined;
       const chips: NodeRollup["chips"] = [];
       if (intel?.last_move) {
@@ -292,7 +294,7 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
       if (playerKids.length > 0) {
         chips.push({
           label: "Competitors",
-          value: `${activePlayerKids} active · ${playerKids.length - activePlayerKids} quiet`,
+          value: `${say("{n} active", { n: activePlayerKids })} · ${say("{n} quiet", { n: playerKids.length - activePlayerKids })}`,
           tone: activePlayerKids > 0 ? "sky" : "neutral",
         });
       }
@@ -319,9 +321,9 @@ export function buildRollups(payload: OrgGraphPayload | null): Map<string, NodeR
     const impCount = (payload.implications ?? []).filter((i) => i.tech_id === t.tech_id).length;
     const badge =
       sigCount > 0
-        ? `${sigCount} signal${sigCount === 1 ? "" : "s"}`
+        ? tn(sigCount, "{n} signal", "{n} signals")
         : impCount > 0
-          ? `${impCount} implication${impCount === 1 ? "" : "s"}`
+          ? tn(impCount, "{n} implication", "{n} implications")
           : undefined;
     const chips: NodeRollup["chips"] = [];
     if (sigCount > 0) chips.push({ label: "Signals", value: String(sigCount), tone: "good" });

@@ -120,6 +120,21 @@ export async function runMockAdapter(request: AdapterRequest): Promise<AdapterRe
     };
   }
 
+  // The caller of a collection step knows the shape of its answer, so it brings the answer.
+  if (request.mockKind === "collect") {
+    const json = ctx.answer as Record<string, unknown>;
+    return {
+      ok: true,
+      rawText: JSON.stringify(json),
+      json,
+      latencyMs: Date.now() - start,
+      resolvedModel: request.spec.raw,
+      cliVersion: "deterministic-v1",
+      webSearchRequests: 0,
+      tokens: 100,
+    };
+  }
+
   if (request.mockKind === "run-tests") {
     const json = {
       score: 85,

@@ -1,3 +1,4 @@
+import type { ShelfName } from "./glossary";
 export interface SourceRef {
   url?: string;
   title?: string;
@@ -9,6 +10,13 @@ export interface SourceRef {
   /** Whether the page says what the item claims: "supports" */
   verdict?: string;
   checked_at?: string;
+}
+
+export interface SignalPhoto {
+  key: string;
+  url: string;
+  /** The page it comes from */
+  page: string;
 }
 
 export interface OrgSummary {
@@ -26,20 +34,63 @@ export interface OrgSummary {
   };
 }
 
+export interface TechnologyResearch {
+  /** Its readiness today */
+  level?: number;
+  /** File name of its animated explainer */
+  explainer?: string;
+  /** What the explainer shows, in words */
+  explainer_text?: { headline: string; caption?: string };
+  /** The full description on its page, by paragraph */
+  description?: string[];
+  /** The earliest dated event for each readiness level */
+  history?: Array<{ level: number; reached_on: string; event: string; confidence: string; source: { url: string; title: string | null } }>;
+  /** Published forecasts, graded by Hindsight */
+  forecasts?: Array<{ year: number; statement: string; verdict: string | null; about: { title: string; relation: "same" | "broader" | "narrower" }; url: string }>;
+}
+
+export interface DocLink {
+  node_id: string;
+  role: "rule" | "evidence" | "brief";
+  door: string;
+  path?: string | null;
+  title: string;
+  url: string;
+  note?: string;
+}
+
 export interface OrgGraphPayload {
   slug: string;
+  /** For whom the deploy build cut it. Not there in the local dashboard. */
+  edition?: "full" | "client" | "public";
   repo_dir: string;
   registry_count: number;
+  doc_links?: DocLink[];
+  /** What the research on www says today, by technology. Set by the deploy build. */
+  research?: Record<string, TechnologyResearch>;
   /** The org's own mark, as SVG text */
   symbol?: string;
+  /** Its full logo, wide or tall, for the welcome */
+  logo?: string;
+  /** Its texts in other languages: language, then the text as written, then the translation */
+  translations?: Record<string, Record<string, string>>;
   org: {
     id: string;
     name: string;
     url: string;
     locale: string;
     sector: string;
+    /** What it is: stable */
     summary: string;
+    /** What moves it now, as read on a day */
+    latest_read?: { sentences: Array<{ text: string; signal_ids: string[] }>; as_of: string };
     sensitivity_policy: string;
+    /** The language the map opens in, next to English; "en": it is only in English */
+    language?: string;
+    /** "en": it opens in English all the same */
+    opens_in?: "en";
+    /** The public door to this map: www.envisioning.com/map/for/<token> */
+    door?: { token: string; note?: string; note_by?: string };
     inferred_assumptions?: Array<{
       id: string;
       statement: string;
@@ -54,6 +105,8 @@ export interface OrgGraphPayload {
       type?: string | null;
       type_title?: string;
       part_of?: string | null;
+      /** Its shelf on Human & Governance, for a map with many bodies there. One of `SHELF_HELP`. */
+      shelf?: ShelfName;
       title?: string;
       summary?: string | null;
       /** The longer text, shown only on the item's own page */
@@ -169,12 +222,14 @@ export interface OrgGraphPayload {
     title: string;
     mandate: string;
     why?: string;
-    pocket: "events" | "legislation" | "competition" | "tech";
+    pocket: "events" | "legislation" | "competition" | "tech" | "association-moments" | "culture";
     target_node_ids: string[];
   }>;
+  briefs?: Brief[];
   measures?: Array<{
     metric: string;
     label: string;
+    group?: string;
     value: number | null;
     status?: "actual" | "needs_baseline" | "estimated";
     unit: string;
@@ -190,6 +245,10 @@ export interface OrgGraphPayload {
     status: string;
     priority: string;
     origin?: string;
+    kind?: "challenge" | "goal";
+    visibility?: "public" | "client" | "internal";
+    target_node_ids?: string[];
+    sources?: SourceRef[];
   }>;
   technologies: Array<{
     tech_id: string;
@@ -218,7 +277,7 @@ export interface OrgGraphPayload {
   }>;
   signals: Array<{
     id: string;
-    pocket?: "events" | "legislation" | "competition" | "tech";
+    pocket?: "events" | "legislation" | "competition" | "tech" | "association-moments" | "culture";
     title: string;
     summary: string;
     observed_at?: string;
@@ -227,6 +286,30 @@ export interface OrgGraphPayload {
     tech_ids: string[];
     target_node_ids?: string[];
     sources: Array<SourceRef & { reachability: string; verdict: string }>;
+    /** A photo of a page it cites, when somebody chose one */
+    photo?: SignalPhoto;
+  }>;
+  /** Its pages for the public: what is new, by theme. Maps built before they existed have none. */
+  views?: Array<{
+    name: string;
+    title: string;
+    intro: string;
+    draft?: boolean;
+    language: string;
+    slices: Array<{ id?: string; title: string; short?: string; changes: Array<{ signal_id?: string }> }>;
+    strength?: {
+      /** Steps of four weeks, oldest first: the dates of every `series` */
+      intake?: { steps: Array<{ from: string }> };
+      tracks: Array<{
+        name: string;
+        trend: "rising" | "steady" | "falling" | "few";
+        recent: number;
+        before: number;
+        newsrooms: number;
+        series: number[];
+        signal_ids?: string[];
+      }>;
+    };
   }>;
   themes?: Array<{
     id: string;
@@ -242,6 +325,10 @@ export interface OrgGraphPayload {
     source?: { url: string; title?: string };
     status: string;
   }>;
+  /** Dated events ahead, such as a vote or a deadline. Absent in maps built before they existed. */
+  upcoming?: Upcoming[];
+  /** When the data was exported */
+  built_at?: string;
   implications: Array<{
     id: string;
     signal_id?: string;
@@ -251,6 +338,8 @@ export interface OrgGraphPayload {
     target_node_ids?: string[];
     direction: string;
     impact_summary: string;
+    /** What becomes different for each item it reaches */
+    changes?: Array<{ node_id: string; change: string }>;
     time_horizon: string;
     confidence: string;
     status?: string;
@@ -274,3 +363,41 @@ export interface OrgGraphPayload {
 }
 
 export type MapNode = NonNullable<OrgGraphPayload["company_map"]>["nodes"][number];
+
+export interface Upcoming {
+  id: string;
+  /** "YYYY-MM-DD" or "YYYY-MM" */
+  date: string;
+  title: string;
+  why: string;
+  sources: Array<{ url: string; title?: string }>;
+  target_node_ids: string[];
+  status: "expected" | "happened" | "cancelled";
+  added_at?: string;
+}
+
+/** What the organization sends to one group of its stakeholders. Its texts are in its own language. */
+export interface Brief {
+  id: string;
+  /** Its page, below the address of the map: "briefs/retail/2027-01" */
+  path: string;
+  title: string;
+  date: string;
+  language: string;
+  audience_ids: string[];
+  series_id?: string;
+  intro?: string;
+  status: "draft" | "approved" | "sent";
+  approved_by?: string;
+  approved_at?: string;
+  items: Array<{
+    signal_ids: string[];
+    implication_id?: string;
+    upcoming_id?: string;
+    title: string;
+    what: string;
+    means: string;
+    action: string;
+    by?: string;
+  }>;
+}

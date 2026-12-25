@@ -1,14 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyMapNode } from "./map-node.js";
-import { evaluateInvariants, loadActiveInvariants } from "./invariants.js";
+import { appendAudit } from "./audit-log.js";
+import { checkInvariants, type InvariantViolation } from "./invariants.js";
 import type { TechRegistryIndex } from "./registry.js";
-import {
-  appendAudit,
-  appendRejection,
-  commitRepoChanges,
-  writeJsonFile,
-} from "./repo.js";
+import { appendRejection, commitAuditLog, commitRepoChanges, writeJsonFile } from "./repo.js";
 import {
   ChallengeSchema,
   type Proposal,
@@ -16,7 +12,7 @@ import {
   ProposalSchema,
   SignalSchema,
 } from "./schemas.js";
-import { validateEntityPayload, validateProposalAgainstRepo } from "./validate.js";
+import { itemPathIssue, validateEntityPayload, validateProposalAgainstRepo } from "./validate.js";
 
 /** Agents type "->". The map shows "→". */
 function withArrows<T>(value: T): T {
@@ -43,13 +39,9 @@ export function stageProposal(
     throw new Error(`Proposal '${parsed.id}' failed validation: ${details}`);
   }
 
-  const activeInvariants = loadActiveInvariants(repoDir);
-  const invResult = evaluateInvariants(parsed, activeInvariants);
+  const invResult = checkInvariants(repoDir, parsed);
   if (!invResult.ok) {
-    const reasons = invResult.hard_rejected
-      .map((v) => `${v.invariant_id} (${v.item_id}): ${v.message}`)
-      .join("; ");
-    throw new Error(`Proposal '${parsed.id}' rejected by state invariant(s): ${reasons}`);
+    refuse(repoDir, parsed.id, parsed.skill, "staging", invResult.hard_rejected);
   }
 
   const outPath = path.join(repoDir, "proposals", `${parsed.id}.json`);
@@ -89,6 +81,43 @@ function summarizeItem(item: ProposalItem): string {
   return String(v.title ?? v.impact_summary ?? v.org_context ?? v.name ?? item.path);
 }
 
+/** A state invariant stopped the change. The refusal is in the audit log before this is thrown. */
+export class InvariantRefusal extends Error {
+  override name = "InvariantRefusal";
+}
+
+function refuse(
+  repoDir: string,
+  proposalId: string,
+  actor: string,
+  stage: "staging" | "acceptance",
+  violations: InvariantViolation[],
+  commit = true,
+): never {
+  const reasons = violations
+    .map((v) => `${v.invariant_id} (${v.item_id}): ${v.message}`)
+    .join("; ");
+  appendAudit(repoDir, {
+    at: new Date().toISOString(),
+    event: "proposal_refused",
+    actor,
+    proposal_id: proposalId,
+    entity_id: stage === "acceptance" ? violations[0]?.item_id : undefined,
+    detail: { stage, violations },
+  });
+  let note = "";
+  if (commit) {
+    try {
+      commitAuditLog(repoDir, `Refused at ${stage}: ${proposalId}`);
+    } catch {
+      note = " (the refusal is in audit.jsonl, not committed)";
+    }
+  }
+  throw new InvariantRefusal(
+    `Proposal '${proposalId}' rejected by state invariant(s): ${reasons}${note}`,
+  );
+}
+
 /**
  * Applies a human triage decision to a single item inside a staged proposal.
  * Enforces:
@@ -101,6 +130,8 @@ export function triageProposalItem(
   repoDir: string,
   proposalId: string,
   decision: TriageDecision,
+  /** false in a throwaway copy, where the history has no reader (audit:map) */
+  opts: { commit?: boolean } = {},
 ): { proposal: Proposal; commitSha: string | null } {
   const propPath = path.join(repoDir, "proposals", `${proposalId}.json`);
   if (!fs.existsSync(propPath)) {
@@ -165,6 +196,18 @@ export function triageProposalItem(
 
     // Validate schema before writing to main
     validateEntityPayload(item.entity_type, nextValue);
+    const wrongPath = itemPathIssue(item);
+    if (wrongPath) throw new Error(wrongPath);
+
+    // The value or the rules can have changed since staging, and "gate" stops here.
+    const checked = checkInvariants(repoDir, {
+      ...proposal,
+      items: [{ ...item, value: nextValue }],
+    });
+    const stopped = [...checked.hard_rejected, ...checked.gated];
+    if (stopped.length > 0) {
+      refuse(repoDir, proposal.id, decision.actor, "acceptance", stopped, opts.commit);
+    }
 
     const targetPath = path.join(repoDir, item.path);
 
@@ -247,7 +290,7 @@ export function triageProposalItem(
   proposal.status = recomputeProposalStatus(proposal);
   writeJsonFile(propPath, proposal);
 
-  commitSha = commitRepoChanges(
+  if (opts.commit !== false) commitSha = commitRepoChanges(
     repoDir,
     `triage(${proposal.id}): ${decision.action} ${item.item_id} (${item.path})`,
     {

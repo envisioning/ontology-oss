@@ -18,7 +18,7 @@ const escapeHtml = (text: string) =>
   text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Renders the app with the data of the build, or without any, so the first paint is the real layout and cannot drift from it. */
-async function renderShell(): Promise<string> {
+async function renderShell(): Promise<{ shell: string; lang: string; other?: string }> {
   const server = await createServer({
     configFile: false,
     root: path.join(here, "src/client"),
@@ -33,7 +33,11 @@ async function renderShell(): Promise<string> {
   });
   try {
     const { App } = await server.ssrLoadModule("/App.tsx");
-    return renderToStaticMarkup(createElement(App));
+    const shell = renderToStaticMarkup(createElement(App));
+    // The same module the app just drew with
+    const { langsOf, uiLang } = await server.ssrLoadModule("/i18n.ts");
+    const boot = (globalThis as { __ONTOLOGY_BOOT__?: unknown }).__ONTOLOGY_BOOT__;
+    return { shell, lang: uiLang(), other: langsOf(boot)[1] };
   } finally {
     await server.close();
   }
@@ -63,7 +67,7 @@ function firstPaint(): Plugin {
         process.env.VITE_STATIC_MODE === "1" && !data
           ? `<link rel="preload" as="fetch" crossorigin href="${base}data.json">\n`
           : "";
-      const shell = await renderShell();
+      const { shell, lang, other } = await renderShell();
       // Function replacements: the text may hold `$` patterns.
       out = out.replace("</head>", () => `${preload}<style>${styles}</style>\n</head>`);
       out = out.replace(
@@ -75,13 +79,15 @@ function firstPaint(): Plugin {
         }`,
       );
       if (data) {
-        out = out.replace('class="dark"', 'class="dark booted"');
-        const mark = data.symbol ?? '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="#d6f249"/></svg>';
+        const welcome = shell.match(/ data-welcome="[^"]+"/)?.[0] ?? "";
+        out = out.replace('lang="en" class="dark"', () => `lang="${lang}" class="dark booted" data-map="${escapeHtml(data.slug)}"${other ? ` data-other="${other}"` : ""}${welcome}`);
+        if (!out.includes("data-map=")) throw new Error("first-paint: <html> not found");
+        const mark = (data.symbol?.includes('data-forma="1"') ? data.symbol.replace(/<style>.*?<\/style>/gs, "") : data.symbol) ?? '<svg viewBox="0 0 20 20"><circle cx="10" cy="10" r="7" fill="#d6f249"/></svg>';
         // On its own dark tile, so it shows on a light tab bar too.
-        const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#16171d"/>${mark.replace("<svg", '<svg x="6" y="6" width="20" height="20"')}</svg>`;
+        const icon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect x="2" y="2" width="28" height="28" rx="6" fill="#16171d"/>${mark.replace("<svg", '<svg x="7" y="7" width="18" height="18"')}</svg>`;
         out = out.replace("</title>", () => `</title>\n    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,${encodeURIComponent(icon)}" />`);
         if (data.org?.name) {
-          out = out.replace(/<title>.*<\/title>/, () => `<title>${escapeHtml(data.org.name)} · Ontology</title>`);
+          out = out.replace(/<title>.*<\/title>/, () => `<title>${escapeHtml(data.translations?.[lang]?.[data.org.name] ?? data.org.name)} · Ontology</title>`);
         }
       }
       if (!out.includes('class="shell"')) throw new Error("first-paint: #root not found");

@@ -2,6 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
 import {
+  briefPath,
+  photosOf,
+  viewPagesOf,
   createSampleRegistry,
   loadOrgRepo,
   loadTechRegistry,
@@ -9,7 +12,9 @@ import {
   runDetectGapsSkill,
   validateOrgRepo,
 } from "@signals-ontology/core";
+import { SLICES } from "./client/palette.js";
 import { loadSymbol } from "./org-symbol.js";
+import { loadTranslations } from "./org-translations.js";
 
 export function buildOrgGraphPayload(homeDir: string, slug: string) {
   const repoDir = resolveOrgRepoDir(homeDir, slug);
@@ -55,6 +60,50 @@ export function buildOrgGraphPayload(homeDir: string, slug: string) {
       })
     : null;
 
+  const docLinksPath = path.join(repoDir, "doc-links.json");
+  const docLinks = (() => {
+    if (!fs.existsSync(docLinksPath)) return [];
+    try {
+      const parsed = JSON.parse(fs.readFileSync(docLinksPath, "utf8")) as {
+        links?: Array<Record<string, unknown>>;
+      };
+      return Array.isArray(parsed.links) ? parsed.links : [];
+    } catch {
+      return [];
+    }
+  })();
+
+  if (companyMap && docLinks.length > 0) {
+    const byNode = new Map<string, Array<Record<string, unknown>>>();
+    for (const link of docLinks) {
+      const nodeId = typeof link.node_id === "string" ? link.node_id : null;
+      if (!nodeId) continue;
+      const list = byNode.get(nodeId) ?? [];
+      list.push(link);
+      byNode.set(nodeId, list);
+    }
+    for (const node of companyMap.nodes) {
+      const nodeId = typeof node.id === "string" ? node.id : null;
+      const linked = nodeId ? byNode.get(nodeId) : undefined;
+      if (!linked?.length) continue;
+      node.docs = linked;
+      const existingSources = Array.isArray(node.sources)
+        ? (node.sources as Array<{ url?: string; title?: string }>)
+        : [];
+      const seenUrls = new Set(existingSources.map((s) => s.url).filter(Boolean));
+      const merged = [...existingSources];
+      for (const d of linked) {
+        const url = typeof d.url === "string" ? d.url : undefined;
+        if (!url || seenUrls.has(url)) continue;
+        seenUrls.add(url);
+        const role = typeof d.role === "string" ? `[${d.role}] ` : "";
+        const title = typeof d.title === "string" ? `${role}${d.title}` : url;
+        merged.push({ url, title });
+      }
+      node.sources = merged;
+    }
+  }
+
   const measuresPath = path.join(repoDir, "measures.jsonl");
   const measures = fs.existsSync(measuresPath)
     ? fs
@@ -85,22 +134,32 @@ export function buildOrgGraphPayload(homeDir: string, slug: string) {
     }
   })();
 
+  const photos = photosOf(snap);
   return {
     slug,
     repo_dir: repoDir,
     registry_count: registry.list.length,
     org: snap.org,
     symbol: loadSymbol(repoDir),
+    logo: loadSymbol(repoDir, "logo"),
+    translations: loadTranslations(repoDir),
     company_map: companyMap,
+    doc_links: docLinks,
     starlings_live: starlingsLive,
     watchlists,
     competency_questions: snap.competencyQuestions.questions,
     measures,
     challenges: snap.challenges,
     technologies: enrichedTechnologies,
-    signals: snap.signals,
+    signals: snap.signals.map((s) => (photos.has(s.id) ? { ...s, photo: photos.get(s.id) } : s)),
     themes: snap.themes,
+    upcoming: snap.upcoming,
+    /** When this payload was made: the day "Coming up" counts from, never the reader's clock */
+    built_at: new Date().toISOString(),
     implications: snap.implications,
+    briefs: snap.briefs.map((b) => ({ ...b, path: briefPath(b.id) })),
+    /** Pages for people who may not open the map, already cut to what they show */
+    views: viewPagesOf(repoDir, SLICES),
     proposals: snap.proposals,
     rejections: snap.rejections,
     audit: snap.audit.slice(-25).reverse(),

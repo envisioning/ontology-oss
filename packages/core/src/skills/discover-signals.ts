@@ -39,6 +39,8 @@ const POCKET_GUIDANCE: Record<SignalPocket, string> = {
   tech: "Find concrete recent breakthroughs, deployments, or standards milestones across this organization's tracked emerging technologies.",
   "association-moments":
     "Find dated association and chamber moments (congresses, anniversaries, member reports, 2030/2040 strategy cycles) and existing-client leadership or strategy shifts.",
+  culture:
+    "Find named practices, words, dishes, dances, games or rituals that people have started, changed or pushed back against, each with the place or group where a dated page saw it.",
 };
 
 export async function runDiscoverSignalsSkill(

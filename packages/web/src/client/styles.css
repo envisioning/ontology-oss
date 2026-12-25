@@ -1,48 +1,154 @@
 @tailwind base;
 
+/* The surfaces and the text of both themes, as numbers so that a class can make them see-through. The colours with a
+   meaning come from palette.ts. `ink` is the text and whatever is chosen, `on-ink` what stands on it, `mark` our lime
+   where it is a line or a dot. index.html puts `dark` or `light` on <html>. */
+:root {
+  color-scheme: dark;
+  --ink: 229 230 234; --on-ink: 18 19 23; --text: 219 221 226;
+  --ground: 28 29 35; --raised: 36 37 45; --card: 33 34 42; --deep: 24 25 30; --lift: 48 50 60;
+  --mark: 214 242 73; --stuck: 229 122 128;
+}
+:root.light {
+  color-scheme: light;
+  --ink: 42 43 51; --on-ink: 250 250 251; --text: 42 43 51;
+  --ground: 241 242 244; --raised: 250 250 251; --card: 250 250 251; --deep: 231 233 238; --lift: 228 230 235;
+  --mark: 124 149 0; --stuck: 201 54 76;
+}
+/* Selected text is ours in both themes: a shade of the lime, light enough to read any text through */
+::selection { background-color: rgb(214 242 73 / 0.32); }
+.light ::selection { background-color: rgb(214 242 73 / 0.6); }
+/* A picture that was drawn for a dark page */
+.light .on-dark { background: #1c1d23; border-radius: 6px; padding: 3px; }
+
 /* Interaction floor for every control. See "Interface rules" in AGENTS.md. */
 button, select, summary, input { min-height: 32px; }
-:focus-visible { outline: 2px solid #d6f249 !important; outline-offset: 2px; }
+button, a, select, summary, [role="button"] { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+
+/* A press answers at once, under the finger, and lets go on the spring. Rows get lighter; everything else gives way. */
+button { transition: scale var(--move) var(--spring); }
+button:not(.row-main, .name, .still, [data-row], [aria-expanded]):active { scale: 0.96; transition-duration: 60ms; }
+button:is([data-row], [aria-expanded]):not(.row-main):active { background-image: linear-gradient(rgb(var(--ink) / 0.07), rgb(var(--ink) / 0.07)); }
+.row-main::after { transition: background-color 240ms ease; }
+.row-main:active::after { background-color: rgb(var(--ink) / 0.07); transition-duration: 0ms; }
+:focus-visible { outline: 2px solid rgb(var(--mark)) !important; outline-offset: 2px; }
+[tabindex="-1"]:focus, [tabindex="-1"]:focus-visible { outline: none !important; }
 /* A row is one target: its main control covers it. Names in its text lie on top and open their own item. */
 .row-main { min-height: 0 !important; min-width: 0 !important; text-align: left; }
 .row-main::after { content: ""; position: absolute; inset: 0; border-radius: inherit; }
 .row-main:focus-visible { outline: none !important; }
-.row-main:focus-visible::after { outline: 2px solid #d6f249; outline-offset: 2px; }
+.row-main:focus-visible::after { outline: 2px solid rgb(var(--mark)); outline-offset: 2px; }
+/* The field to ask the map: the ring goes around the whole field */
+.ask-field > input:focus-visible { outline: none !important; }
+.ask-field:has(> input:focus-visible) { outline: 2px solid rgb(var(--mark)); outline-offset: 2px; }
 .name {
   position: relative; z-index: 10; display: inline; text-align: left;
-  text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.35); text-underline-offset: 2px;
+  text-decoration: underline; text-decoration-color: rgb(var(--ink) / 0.35); text-underline-offset: 2px;
 }
 button.name { min-height: 0; min-width: 0; }
 .name::after { content: ""; position: absolute; inset: -6px -3px; }
-.name:hover { color: #fff; text-decoration-color: currentColor; }
+@media (hover: hover) { .name:hover { color: rgb(var(--ink)); text-decoration-color: currentColor; } }
+.name:active { opacity: 0.6; }
+/* Equidistant horizontal inset on both sides for every open card/layer level */
+.fold-body { padding-inline: 10px; }
 .svg-target > .band { fill-opacity: 0; pointer-events: all; transition: fill-opacity 160ms ease; }
-.svg-target:hover > .band, .svg-target:focus-visible > .band, .svg-target.lit > .band, .svg-target > .band-on { fill-opacity: 1; }
+@media (hover: hover) { .svg-target:hover > .band { fill-opacity: 1; } }
+.svg-target:active > .band, .svg-target:focus-visible > .band, .svg-target.lit > .band, .svg-target > .band-on { fill-opacity: 1; }
 .svg-target:focus, .svg-target:focus-visible { outline: none !important; }
 .svg-target:focus-visible > text { text-decoration: underline; text-underline-offset: 3px; }
 @media (pointer: coarse) {
   button, select, summary, input { min-height: 44px; }
   button { min-width: 44px; }
 }
+/* An iPhone zooms the page into a field with smaller text, and stays there. */
+@media (pointer: coarse) and (max-width: 767px) {
+  input, select, textarea { font-size: 16px !important; }
+}
+
+/* The cards, the map and the review. On a phone each is a screen of its own; from 768px they share the
+   window as the reader divides it (panels.ts). The hidden one keeps its size, so nothing in it is laid out again. */
+.divider { display: none; }
+@media (min-width: 768px) {
+  .panes {
+    --cols: var(--side) minmax(0, 1fr);
+    --extra: ;
+    display: grid;
+    grid-template-columns: var(--cols) var(--extra);
+    grid-template-rows: minmax(0, 1fr);
+  }
+  :root:not([data-panels="both"], :not([data-panels])) .panes { --cols: minmax(0, 1fr); }
+  [data-panels="map"] .pane-cards { position: absolute; inset: 0 auto 0 0; width: var(--side); visibility: hidden; }
+  [data-panels="cards"] .pane-map { position: absolute; inset: 0 0 0 var(--side); visibility: hidden; }
+  /* Clear of the edge that brings the map back */
+  [data-panels="cards"] .pane-cards { padding-right: 16px; }
+  /* Fullscreen has no cards beside it, so what is open shows on the map. */
+  :root:not([data-panels="map"], :has(.pane-map:fullscreen)) .pane-peek { display: none; }
+
+  /* Wider than it looks, and mostly over the map, clear of the scrollbar of the cards */
+  .divider {
+    display: flex; align-items: center; justify-content: center;
+    position: absolute; top: 0; bottom: 0; z-index: 30; width: 16px;
+    cursor: col-resize; touch-action: none; user-select: none; -webkit-user-select: none;
+  }
+  .divider-side { left: calc(var(--side) - 4px); }
+  [data-panels="map"] .divider-side { left: 0; }
+  [data-panels="cards"] .divider-side { left: auto; right: var(--review-now); }
+  .divider-grip { width: 4px; height: 40px; border-radius: 2px; background: rgb(var(--ink) / 0.3); transition: background-color 160ms ease, transform 160ms ease; }
+  .divider:focus-visible { outline-offset: -2px; }
+  .divider:active > .divider-grip { background: rgb(var(--ink)); transform: scaleY(1.4); }
+}
+@media (min-width: 768px) and (hover: hover) { .divider:hover > .divider-grip { background: rgb(var(--ink)); } }
+@media (min-width: 768px) and (pointer: coarse) {
+  .divider { width: 28px; }
+  .divider-side { left: calc(var(--side) - 8px); }
+  [data-panels="cards"] .pane-cards { padding-right: 28px; }
+}
+.divider-review { display: none; }
+@media (min-width: 1100px) {
+  :root:has(.panes[data-review]) { --review-now: var(--review); }
+  .panes[data-review] { --extra: var(--review); }
+  .divider-review { display: flex; right: calc(var(--review) - 8px); }
+}
+[data-dividing], [data-dividing] * { cursor: col-resize !important; user-select: none !important; -webkit-user-select: none !important; }
 :root {
-  /* Sidebar width. The header uses it too, so the view switch starts at the stage. */
-  --side: clamp(300px, 27vw, 400px);
+  /* The one curve and its length: a spring without overshoot, the same as in motion.ts. */
+  --spring: cubic-bezier(0.3, 0.7, 0.2, 1);
+  --move: 500ms;
+  --leave: 200ms;
+  /* Width of the cards: what the reader dragged it to (panels.ts), as far as the window allows, or a part of the window. */
+  --side: clamp(260px, var(--side-want, clamp(300px, 27vw, 400px)), calc(100vw - 320px - var(--review-now)));
+  /* Its part of the header */
+  --head: clamp(220px, calc(var(--side) - 28px), 380px);
+  /* The review, when it stands beside the map */
+  --review: clamp(240px, var(--review-want, 290px), calc(100vw - 580px));
+  --review-now: 0px;
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.0446, 0.1443, 0.2642, 0.3849, 0.4963, 0.594, 0.6768, 0.7452, 0.8009, 0.8454, 0.8807, 0.9084, 0.93, 0.9467, 0.9596, 0.9694, 0.9769, 0.9826, 0.987, 0.9902, 0.9927, 0.9946, 0.9959, 1);
+  }
 }
 body {
   margin: 0;
-  background: #16171d;
-  color: #f1f3f5;
+  background: rgb(var(--ground));
+  color: rgb(var(--text));
   font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
+  /* Always one kind. Otherwise text gets thinner while it fades or moves, and heavier when it stops. */
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 /* First load. The shell is the app without data, so nothing that is already drawn may move. */
-.sk { background: rgb(255 255 255 / 0.08); fill: rgb(255 255 255 / 0.08); animation: sk-breathe 900ms ease-in-out 500ms infinite alternate; }
+.sk { background: rgb(var(--ink) / 0.08); fill: rgb(var(--ink) / 0.08); animation: sk-breathe 900ms ease-in-out 500ms infinite alternate; }
 .arrive, .arrive-view { animation: arrive 360ms ease-out both; }
 /* Data came with the page: it is there at first paint and must not fade in again. */
 .booted .arrive { animation: none; }
 /* The dots wait for the live app, so the intro plays once. */
 .shell .seed { animation: none; opacity: 0; }
+.traveller { animation: traveller 800ms ease-in both; }
+@keyframes traveller { 90% { opacity: 1; } to { opacity: 0; } }
 .arrive-late { animation: arrive 360ms ease-out 500ms both; }
-.seed { animation: seed 460ms cubic-bezier(0.22, 1.2, 0.36, 1) both; }
+.seed { animation: seed 460ms var(--spring) both; }
 @keyframes sk-breathe { to { opacity: 0.45; } }
 @keyframes arrive { from { opacity: 0; } }
 @keyframes seed { from { opacity: 0; transform: scale(0); } }
@@ -50,12 +156,12 @@ body {
 /* The sidebar holds its own place while cards unfold (`hold` in Sidebar.tsx). */
 [data-page], [data-page] * { overflow-anchor: none; }
 
-/* Unfolding a layer, a shelf or a card in the sidebar, matching the canvas ease-out. */
+/* Unfolding a layer, a shelf or a card in the sidebar, on the same spring as the canvas. */
 .unfold {
   display: grid;
   grid-template-rows: 0fr;
   opacity: 0;
-  transition: grid-template-rows 380ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease;
+  transition: grid-template-rows var(--move) var(--spring), opacity 260ms ease;
 }
 .unfold[data-open] {
   grid-template-rows: 1fr;
@@ -65,27 +171,86 @@ body {
   overflow: hidden;
   min-height: 0;
   transform: translateY(-12px);
-  transition: transform 380ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform var(--move) var(--spring);
 }
 .unfold[data-open] > .unfold-inner {
   transform: none;
   /* Clips only while it moves, so focus rings and hover bands show in full. */
   overflow: visible;
-  animation: unfold-clip 380ms;
+  animation: unfold-clip var(--move);
 }
 @keyframes unfold-clip { from, to { overflow: hidden; } }
-.page-in { animation: page-in 240ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+/* The bar of the change that plays in the welcome */
+.filling { animation: filling linear both; }
+@keyframes filling { from { transform: scaleX(0); } }
+.page-in { animation: page-in var(--move) var(--spring) backwards; }
+/* A list of four that shows the rest: what is new in it comes in, what was there stays. */
+.grows > :nth-child(n + 5) { animation: page-in var(--move) var(--spring) backwards; }
 @keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
 
-/* The prerendered map has the wide layout. On a phone it would redraw, so it waits for the live app. */
-@media (max-width: 639px) { .shell main svg { visibility: hidden; } }
+/* One of the three drawings of the map. The hidden ones are out of the picture, so the browser does not paint them. */
+.view {
+  opacity: 0; visibility: hidden; transform: scale(0.97);
+  transition: opacity var(--leave) ease, transform var(--move) var(--spring), visibility 0s var(--leave);
+}
+.view[data-on] {
+  /* Not `visible`: on a phone the whole map can be behind the cards. */
+  opacity: 1; visibility: inherit; transform: none;
+  transition: opacity 280ms ease, transform var(--move) var(--spring), visibility 0s;
+}
+
+/* The white mark behind the chosen segment (`useThumb`). It lies under the texts of the whole group. */
+.segments { isolation: isolate; }
+.thumb { position: absolute; inset: 0; z-index: -1; border-radius: inherit; }
+
+/* Overlays come from the place they belong to and leave faster than they came. */
+.pop {
+  opacity: 0; transform: translateY(-8px) scale(0.98); transform-origin: top;
+  transition: opacity var(--leave) ease, transform var(--leave) ease, overlay var(--leave) allow-discrete, display var(--leave) allow-discrete;
+}
+.pop::backdrop { opacity: 0; transition: opacity var(--leave) ease, overlay var(--leave) allow-discrete, display var(--leave) allow-discrete; }
+.pop:is([open], :popover-open) {
+  opacity: 1; transform: none;
+  transition: opacity 140ms ease, transform 320ms var(--spring), overlay 320ms allow-discrete, display 320ms allow-discrete;
+}
+.pop:is([open], :popover-open)::backdrop { opacity: 1; }
+@starting-style {
+  .pop:is([open], :popover-open) { opacity: 0; transform: translateY(-8px) scale(0.98); }
+  .pop:is([open], :popover-open)::backdrop { opacity: 0; }
+}
+/* The strip under the map on a phone */
+.peek { transition: transform var(--move) var(--spring), opacity 200ms ease, visibility 0s var(--move); }
+.peek:not([data-on]) { transform: translateY(calc(100% + 16px)); opacity: 0; visibility: hidden; }
+.peek[data-on] { transition-delay: 0s; }
+/* The welcome lets the map through when it ends. */
+.leave { position: relative; z-index: 50; transition: opacity var(--leave) ease; }
+.leave[data-leaving] { opacity: 0; pointer-events: none; }
+
+/* A link grows from the chosen item to the one it reaches. */
+.draw { animation: draw 460ms var(--spring) backwards; }
+@keyframes draw {
+  from { stroke-dasharray: 1; stroke-dashoffset: 1; }
+  to { stroke-dasharray: 1; stroke-dashoffset: 0; }
+}
+
+/* The prerendered map cannot know the size of its canvas, and its text would change size. It waits for the live app. */
+.shell main svg { visibility: hidden; }
 
 /* A permalink opens on another state than the prerendered one, so show only the frame. */
 .deep .shell :is(nav, main, aside) > * { visibility: hidden; }
 
+/* The prerendered welcome is for who gets it (`welcome` on <html>, from index.html). It stands there alone, and the map comes in behind it. */
+.shell > [data-welcome] { display: none; }
+.welcome .shell > [data-welcome] { display: block; }
+.welcome .shell > :not([data-welcome]) { visibility: hidden; }
+/* Drawn in the other language than this reader chose (index.html) */
+.translated .shell, .translated .shell * { visibility: hidden !important; }
+.shell .filling { animation: none; transform: scaleX(0); }
+
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  *, *::before, *::after, *::backdrop {
     transition-duration: 0.01ms !important;
+    transition-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-delay: 0s !important;
     animation-iteration-count: 1 !important;
@@ -94,3 +259,15 @@ body {
 
 @tailwind components;
 @tailwind utilities;
+
+/* React replaces the shell and the map picker. Only the document owns the reveal. */
+@property --forma-time {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 1400;
+}
+@keyframes forma-clock { from { --forma-time: 0; } to { --forma-time: 1400; } }
+@media (prefers-reduced-motion: no-preference) {
+  html.booted { animation: forma-clock 1400ms linear; }
+}
+.forma-part { grid-area: 1 / 1; width: 100%; height: 100%; min-width: 0; min-height: 0; }

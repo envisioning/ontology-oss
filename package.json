@@ -13,11 +13,20 @@
     "cli": "pnpm --filter @signals-ontology/cli exec tsx src/bin.ts",
     "mcp": "pnpm --filter @signals-ontology/mcp start",
     "web": "pnpm --filter @signals-ontology/web dev",
+    "audit:map": "pnpm -s --filter @signals-ontology/web exec tsx src/audit-map.ts",
+    "accept:map": "pnpm -s --filter @signals-ontology/web exec tsx src/accept-map.ts",
+    "signals:weekly": "pnpm -s cli weekly-signals",
+    "signals:accept": "node deploy/cloudflare/accept-signals.mjs",
+    "maps": "node deploy/cloudflare/maps.mjs",
     "demo": "SIGNALS_HOME=./examples pnpm web"
   },
   "devDependencies": {
     "@biomejs/biome": "^1.9.4",
+    "@cloudflare/workers-oauth-provider": "1.5.0",
+    "@fontsource/inter": "^5.3.2",
+    "@resvg/resvg-js": "^2.6.2",
     "@types/node": "^22.10.0",
+    "satori": "^0.67.1",
     "tsx": "^4.19.2",
     "typescript": "^5.9.2"
   }

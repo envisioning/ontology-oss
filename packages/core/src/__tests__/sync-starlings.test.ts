@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 import { resolveOrgRepoDir, runSyncStarlingsSkill } from "../index.js";
+import { signalsMrr } from "../skills/starlings-live.js";
 
 function makeTempDir(prefix: string): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), prefix));
@@ -150,5 +151,28 @@ describe("sync-starlings skill", () => {
       }).trim(),
     );
     assert.equal(commitCountAfterSecond, commitCountAfterFirst);
+  });
+
+  it("counts the monthly recurring revenue from the dates of the Signals licences", () => {
+    const signals = { product: "signals", is_active: true, offering_node: "signals" };
+    const rows = signalsMrr(
+      {
+        licenses: [
+          { ...signals, id: "a", amount_eur: 12000, start_date: "2025-11-28", renewal_date: "2026-01-15", is_active: false },
+          { ...signals, id: "a2", amount_eur: 24000, start_date: "2026-01-15", renewal_date: "2027-01-15" },
+          { ...signals, id: "b", amount_eur: 600, start_date: "2026-02-28", renewal_date: "2027-02-28" },
+          { ...signals, id: "later", amount_eur: 9000, start_date: "2026-06-01", renewal_date: "2027-06-01" },
+          { ...signals, id: "never", amount_eur: 5000, start_date: "2026-01-01", renewal_date: "2026-01-01", is_active: false },
+          { id: "radar", product: "other", amount_eur: 99000, start_date: "2025-01-01", renewal_date: "2027-01-01" },
+        ],
+      },
+      "2026-03-10",
+    );
+    assert.deepEqual(
+      rows.map((r) => [r.as_of, r.value]),
+      [["2025-11-30", 1000], ["2025-12-31", 1000], ["2026-01-31", 2000], ["2026-02-28", 2050], ["2026-03-10", 2050]],
+    );
+    assert.ok(rows.every((r) => r.visibility === "internal" && r.node_id === "signals"));
+    assert.deepEqual(signalsMrr({ licenses: [] }, "2026-03-10"), []);
   });
 });
