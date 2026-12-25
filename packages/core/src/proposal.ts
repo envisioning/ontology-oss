@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyMapNode } from "./map-node.js";
+import { evaluateInvariants, loadActiveInvariants } from "./invariants.js";
 import type { TechRegistryIndex } from "./registry.js";
 import {
   appendAudit,
@@ -42,6 +43,15 @@ export function stageProposal(
     throw new Error(`Proposal '${parsed.id}' failed validation: ${details}`);
   }
 
+  const activeInvariants = loadActiveInvariants(repoDir);
+  const invResult = evaluateInvariants(parsed, activeInvariants);
+  if (!invResult.ok) {
+    const reasons = invResult.hard_rejected
+      .map((v) => `${v.invariant_id} (${v.item_id}): ${v.message}`)
+      .join("; ");
+    throw new Error(`Proposal '${parsed.id}' rejected by state invariant(s): ${reasons}`);
+  }
+
   const outPath = path.join(repoDir, "proposals", `${parsed.id}.json`);
   writeJsonFile(outPath, parsed);
   appendAudit(repoDir, {
@@ -49,7 +59,12 @@ export function stageProposal(
     event: "proposal_staged",
     actor: parsed.skill,
     proposal_id: parsed.id,
-    detail: { model: parsed.model, item_count: parsed.items.length },
+    detail: {
+      model: parsed.model,
+      item_count: parsed.items.length,
+      invariant_advisories: invResult.advisories.length,
+      invariant_gated: invResult.gated.length,
+    },
   });
   return { path: outPath, proposal: parsed };
 }

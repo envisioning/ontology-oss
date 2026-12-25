@@ -1,6 +1,7 @@
 export * from "./adapters/index.js";
 export * from "./company-map.js";
 export * from "./edge-impacts.js";
+export * from "./invariants.js";
 export * from "./paths.js";
 export * from "./proposal.js";
 export * from "./reachability.js";
