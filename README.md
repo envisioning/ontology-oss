@@ -79,7 +79,7 @@ your-workspace/
         ├── proposals/*.json      # Agent-staged diffs awaiting human triage
         ├── rejections.jsonl      # Dismissal reasons (feeds future scans)
         ├── invariants/*.json     # Rules a change may not break (advisory, gate, hard_reject)
-        └── audit.jsonl           # Append-only actor/change log, each line fingerprints the one before
+        └── audit.jsonl           # Append-only actor/change log, hash-chained and Ed25519-signed when signers are enrolled
 ```
 
 You can copy `examples/` as a starting template and edit the JSON/YAML files directly.
@@ -105,8 +105,13 @@ You can copy `examples/` as a starting template and edit the JSON/YAML files dir
 # Build, typecheck, and test all packages (core, cli, mcp, web)
 pnpm build && pnpm check && pnpm test
 
-# Validate an org repo
+# Validate an org repo and verify its audit log & signatures
 SIGNALS_HOME=./examples pnpm cli validate envisioning
+SIGNALS_HOME=./examples pnpm cli audit-log envisioning
+
+# Enroll per-actor Ed25519 signing keys (optional per map)
+SIGNALS_HOME=./examples pnpm cli signer keygen alice --kind person
+SIGNALS_HOME=./examples pnpm cli signer add envisioning alice --names "Alice Example"
 
 # Detect gaps (missing baselines, stale measures, unanchored nodes)
 SIGNALS_HOME=./examples pnpm cli detect-gaps envisioning

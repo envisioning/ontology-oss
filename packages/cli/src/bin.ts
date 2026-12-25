@@ -4,15 +4,23 @@ import path from "node:path";
 import {
   InvariantRefusal,
   SignalPocketSchema,
+  acceptAuditLines,
   acceptCollected,
+  addSigner,
   briefCandidates,
   collectedWaiting,
+  commitAuditLog,
   createSampleRegistry,
+  createSignerKey,
   exportEvidence,
+  keysDirOf,
+  listSigners,
   loadOrgRepo,
   loadTechRegistry,
+  localPublicKey,
   moveBrief,
   releaseView,
+  revokeSigner,
   viewName,
   viewPagesOf,
   pullOrg,
@@ -96,9 +104,14 @@ Usage:
   signals-ontology view <org> --id <view> [--release --actor <name>]          a page for people who may not open the map
   signals-ontology brief <org> --id <brief> [--html <file>] [--approve --actor <name>] [--sent]
   signals-ontology validate <org> [--home <dir>]
-  signals-ontology audit-log <org> [--home <dir>]                            is the audit log whole, or did someone edit it (decision 0013)
+  signals-ontology audit-log <org> [--home <dir>]                            is the audit log whole, and are its signatures valid (decisions 0013, 0014)
+  signals-ontology signer keygen <id> [--kind person|agent] [--home <dir>]   create an Ed25519 key in <home>/keys (decision 0014)
+  signals-ontology signer list <org> [--home <dir>]                          show enrolled signers for a map
+  signals-ontology signer add <org> <id> [--kind person|agent] [--pub <b64>] [--names a,b] [--by <signer>] [--home <dir>]
+  signals-ontology signer revoke <org> <id> --reason <text> [--by <signer>] [--home <dir>]
+  signals-ontology signer accept <org> --lines <sha256,...> --reason <text> [--by <signer>] [--home <dir>]
   signals-ontology detect-gaps <org> [--home <dir>]
-  signals-ontology triage <org> [--proposal <id>] [--accept-all] [--accept <itemId>] [--dismiss <itemId> --reason <text>] [--actor <name>] [--home <dir>]
+  signals-ontology triage <org> [--proposal <id>] [--accept-all] [--accept <itemId>] [--dismiss <itemId> --reason <text>] [--actor <name>] [--signer <id>] [--home <dir>]
   signals-ontology run-tests <org> [--model <spec>] [--structural-only] [--home <dir>]
   signals-ontology sync-starlings <org> [--from-dir <dir>] [--from-url <url>] [--mcp-url <url>] [--starlings <url>] [--dry-run] [--push] [--home <dir>]
   signals-ontology onboard <url> [--org <slug>] [--name <name>] [--locale <loc>] [--public-only] [--model <spec>] [--skip-probe] [--home <dir>]
@@ -453,6 +466,7 @@ async function main(): Promise<void> {
     }
 
     const actor = flagString(flags, "actor") ?? process.env.USER ?? "human";
+    const signer = flagString(flags, "signer");
     const proposal = snapshot.proposals.find((p) => p.id === propId);
     if (!proposal) throw new Error(`Proposal '${propId}' not found.`);
 
@@ -466,6 +480,7 @@ async function main(): Promise<void> {
             itemId: item.item_id,
             action: "accept",
             actor,
+            signer,
           });
           lastSha = res.commitSha;
         } catch (err) {
@@ -488,6 +503,7 @@ async function main(): Promise<void> {
         itemId: acceptId,
         action: "accept",
         actor,
+        signer,
       });
       console.log(`Accepted ${acceptId} in ${propId} (commit ${res.commitSha}).`);
       return;
@@ -497,6 +513,7 @@ async function main(): Promise<void> {
         itemId: dismissId,
         action: "dismiss",
         actor,
+        signer,
         reason: flagString(flags, "reason") ?? "Dismissed via CLI",
       });
       console.log(`Dismissed ${dismissId} in ${propId} (commit ${res.commitSha}).`);
@@ -567,6 +584,88 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(result, null, 2));
     if (result.totals.errors > 0) process.exitCode = 1;
     return;
+  }
+
+  if (command === "signer") {
+    const sub = positional[0];
+    if (sub === "keygen") {
+      const id = positional[1];
+      const kind = (flagString(flags, "kind") ?? "person") as "person" | "agent";
+      if (!id || (kind !== "person" && kind !== "agent")) {
+        throw new Error("Usage: signer keygen <id> [--kind person|agent]");
+      }
+      const keysDir = path.join(homeDir, "keys");
+      const pub = createSignerKey(keysDir, id, kind);
+      console.log(JSON.stringify({ id, kind, keysDir, public_key: pub }, null, 2));
+      return;
+    }
+
+    if (sub === "list") {
+      const orgSlug = positional[1];
+      if (!orgSlug) throw new Error("Usage: signer list <org>");
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      console.log(JSON.stringify(listSigners(repoDir), null, 2));
+      return;
+    }
+
+    if (sub === "add") {
+      const orgSlug = positional[1];
+      const id = positional[2];
+      const kind = (flagString(flags, "kind") ?? "person") as "person" | "agent";
+      if (!orgSlug || !id || (kind !== "person" && kind !== "agent")) {
+        throw new Error(
+          "Usage: signer add <org> <id> [--kind person|agent] [--pub <base64>] [--names a,b] [--by <signer>]",
+        );
+      }
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      const publicKey =
+        flagString(flags, "pub") ?? localPublicKey(keysDirOf(repoDir), id) ?? null;
+      const namesRaw = flagString(flags, "names");
+      const names = namesRaw ? namesRaw.split(",").map((s) => s.trim()).filter(Boolean) : [];
+      addSigner(repoDir, {
+        signer: id,
+        kind,
+        publicKey,
+        names,
+        bySigner: flagString(flags, "by"),
+      });
+      commitAuditLog(repoDir, `audit: add signer ${id}`);
+      console.log(`Added signer "${id}" (${kind}) to ${orgSlug}.`);
+      return;
+    }
+
+    if (sub === "revoke") {
+      const orgSlug = positional[1];
+      const id = positional[2];
+      const reason = flagString(flags, "reason");
+      if (!orgSlug || !id || !reason) {
+        throw new Error("Usage: signer revoke <org> <id> --reason <text> [--by <signer>]");
+      }
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      revokeSigner(repoDir, { signer: id, reason, bySigner: flagString(flags, "by") });
+      commitAuditLog(repoDir, `audit: revoke signer ${id}`);
+      console.log(`Revoked signer "${id}" in ${orgSlug}.`);
+      return;
+    }
+
+    if (sub === "accept") {
+      const orgSlug = positional[1];
+      const linesRaw = flagString(flags, "lines");
+      const reason = flagString(flags, "reason");
+      if (!orgSlug || !linesRaw || !reason) {
+        throw new Error(
+          "Usage: signer accept <org> --lines <sha256,...> --reason <text> [--by <signer>]",
+        );
+      }
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      const lines = linesRaw.split(",").map((s) => s.trim()).filter(Boolean);
+      acceptAuditLines(repoDir, { lines, reason, bySigner: flagString(flags, "by") });
+      commitAuditLog(repoDir, `audit: accept ${lines.length} line(s)`);
+      console.log(`Accepted ${lines.length} audit line(s) in ${orgSlug}.`);
+      return;
+    }
+
+    throw new Error("Usage: signer <keygen|list|add|revoke|accept> ...");
   }
 
   throw new Error(`Unknown command '${command}'. Run with --help for usage.`);

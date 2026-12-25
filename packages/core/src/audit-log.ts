@@ -3,6 +3,21 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { type AuditEntry, AuditEntrySchema } from "./schemas.js";
+import {
+  keysDirOf,
+  localPublicKey,
+  openSignerKey,
+  type SignerKind,
+  signText,
+} from "./signer-keys.js";
+import {
+  holdersOf,
+  isLive,
+  readRegister,
+  type Register,
+  type Signer,
+  withSignature,
+} from "./signer-register.js";
 
 /**
  * The audit log, with edits that show (decision 0013).
@@ -14,7 +29,11 @@ import { type AuditEntry, AuditEntrySchema } from "./schemas.js";
 
 export interface AuditLogIssue {
   severity: "error" | "warning";
-  code: "audit_log_broken" | "audit_log_unchained" | "audit_ledger_damaged";
+  code:
+    | "audit_log_broken"
+    | "audit_log_unchained"
+    | "audit_ledger_damaged"
+    | "audit_signature_invalid";
   message: string;
 }
 
@@ -45,7 +64,7 @@ function prevOf(line: string): string[] | null {
   }
 }
 
-interface Chain {
+export interface Chain {
   lines: string[];
   hashes: string[];
   prevs: (string[] | null)[];
@@ -57,7 +76,7 @@ interface Chain {
   heads: string[];
 }
 
-function readChain(repoDir: string): Chain {
+export function readChain(repoDir: string): Chain {
   const lines = readLines(logFile(repoDir));
   const hashes = lines.map(sha256);
   const prevs = lines.map(prevOf);
@@ -71,15 +90,199 @@ function readChain(repoDir: string): Chain {
 
 const legacyToken = (lines: string[]) => `legacy:${lines.length}:${sha256(lines.join("\n"))}`;
 
-/** The only way to add a line to audit.jsonl */
-export function appendAudit(repoDir: string, entry: AuditEntry): void {
-  const { lines, started, heads } = readChain(repoDir);
+function resolveAutoSigner(repoDir: string, register: Register, actor: string): string | null {
+  const keysDir = keysDirOf(repoDir);
+  const holders = holdersOf(register, actor).filter(
+    (s) => isLive(s) && localPublicKey(keysDir, s.id) === s.publicKey,
+  );
+  if (holders.length === 1) return holders[0]!.id;
+
+  const liveLocal = [...register.signers.values()].filter(
+    (s) => isLive(s) && localPublicKey(keysDir, s.id) === s.publicKey,
+  );
+  const exact = liveLocal.find((s) => s.id === actor);
+  if (exact) return exact.id;
+  if (liveLocal.length === 1 && !holdersOf(register, actor).length) return liveLocal[0]!.id;
+  return null;
+}
+
+function chainWithLine(chain: Chain, line: string, prev: string[]): Chain {
+  const hash = sha256(line);
+  const named = new Set(prev);
+  return {
+    lines: [...chain.lines, line],
+    hashes: [...chain.hashes, hash],
+    prevs: [...chain.prevs, prev],
+    legacy: chain.legacy,
+    started: true,
+    heads: [...chain.heads.filter((h) => !named.has(h)), hash],
+  };
+}
+
+function prepareAuditLine(
+  repoDir: string,
+  entry: AuditEntry,
+  options?: { signer?: string },
+): { lineToWrite: string; signerId: string | null } {
+  const chain = readChain(repoDir);
+  const { lines, started, heads } = chain;
+  const register = readRegister(chain);
   const prev = started ? heads : lines.length ? [legacyToken(lines)] : [];
-  const valid = AuditEntrySchema.parse({ ...entry, prev });
+  const shouldSign = register.enrolled || entry.event === "signer_added";
+
+  if (!shouldSign) {
+    if (options?.signer) {
+      throw new Error(
+        `This map has no signers yet. Add a first signer before signing lines as "${options.signer}".`,
+      );
+    }
+    const valid = AuditEntrySchema.parse({ ...entry, prev });
+    return { lineToWrite: JSON.stringify(valid), signerId: null };
+  }
+
+  if (register.broken) {
+    throw new Error(`audit.jsonl: ${register.broken}`);
+  }
+
+  const requestedSigner = (options?.signer ?? process.env.ONTOLOGY_SIGNER?.trim()) || undefined;
+  const signerId = requestedSigner ?? resolveAutoSigner(repoDir, register, entry.actor);
+  if (!signerId) {
+    throw new Error(
+      `audit.jsonl requires a signed line, but no matching local key was found for "${entry.actor}". Pass --signer <id> or set ONTOLOGY_SIGNER.`,
+    );
+  }
+  const key = openSignerKey(keysDirOf(repoDir), signerId);
+  const { sig: _ignored, ...rest } = entry;
+  const valid = AuditEntrySchema.parse({ ...rest, prev, signer: signerId });
+  const body = JSON.stringify(valid);
+  const lineToWrite = withSignature(body, signText(key, body));
+
+  const nextRegister = readRegister(chainWithLine(chain, lineToWrite, prev));
+  if (nextRegister.broken) {
+    throw new Error(`Cannot write audit line: ${nextRegister.broken}`);
+  }
+  const problem = nextRegister.problem(chain.lines.length);
+  if (problem) {
+    throw new Error(`Cannot write audit line: line ${problem}`);
+  }
+  return { lineToWrite, signerId };
+}
+
+/** Checks that a line can be signed and accepted before any repo file is modified. */
+export function assertCanAudit(
+  repoDir: string,
+  entry: Pick<AuditEntry, "event" | "actor"> & Partial<AuditEntry>,
+  options?: { signer?: string },
+): string | null {
+  return prepareAuditLine(
+    repoDir,
+    { at: new Date().toISOString(), detail: {}, ...entry },
+    options,
+  ).signerId;
+}
+
+/** The only way to add a line to audit.jsonl */
+export function appendAudit(
+  repoDir: string,
+  entry: AuditEntry,
+  options?: { signer?: string },
+): void {
+  const { lineToWrite } = prepareAuditLine(repoDir, entry, options);
   const file = logFile(repoDir);
   const text = fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "";
   const gap = text && !text.endsWith("\n") ? "\n" : "";
-  fs.appendFileSync(file, `${gap}${JSON.stringify(valid)}\n`, "utf8");
+  fs.appendFileSync(file, `${gap}${lineToWrite}\n`, "utf8");
+}
+
+export function addSigner(
+  repoDir: string,
+  input: {
+    signer: string;
+    kind: SignerKind;
+    publicKey: string | null;
+    names?: string[];
+    bySigner?: string;
+    actor?: string;
+  },
+): void {
+  const register = readRegister(readChain(repoDir));
+  const signingAs = register.enrolled ? (input.bySigner ?? process.env.ONTOLOGY_SIGNER?.trim()) : input.signer;
+  if (!signingAs) {
+    throw new Error("This map already has signers. Pass --by <signer-id> to authorize adding another.");
+  }
+  appendAudit(
+    repoDir,
+    {
+      at: new Date().toISOString(),
+      event: "signer_added",
+      actor: input.actor ?? signingAs,
+      detail: {
+        signer: input.signer,
+        kind: input.kind,
+        public_key: input.publicKey,
+        names: input.names ?? [],
+      },
+    },
+    { signer: signingAs },
+  );
+}
+
+export function revokeSigner(
+  repoDir: string,
+  input: { signer: string; reason: string; bySigner?: string; actor?: string },
+): void {
+  const register = readRegister(readChain(repoDir));
+  const target = register.signers.get(input.signer);
+  if (target && !isLive(target) && target.revokedAt.length > 0) {
+    throw new Error(`Signer "${input.signer}" is already revoked.`);
+  }
+  const signingAs = input.bySigner ?? process.env.ONTOLOGY_SIGNER?.trim();
+  if (!signingAs) {
+    throw new Error("Pass --by <signer-id> (or set ONTOLOGY_SIGNER) to revoke a signer.");
+  }
+  appendAudit(
+    repoDir,
+    {
+      at: new Date().toISOString(),
+      event: "signer_revoked",
+      actor: input.actor ?? signingAs,
+      detail: { signer: input.signer, reason: input.reason },
+    },
+    { signer: signingAs },
+  );
+}
+
+export function acceptAuditLines(
+  repoDir: string,
+  input: { lines: string[]; reason: string; bySigner?: string; actor?: string },
+): void {
+  const signingAs = input.bySigner ?? process.env.ONTOLOGY_SIGNER?.trim();
+  if (!signingAs) {
+    throw new Error("Pass --by <signer-id> (or set ONTOLOGY_SIGNER) to accept flagged lines.");
+  }
+  appendAudit(
+    repoDir,
+    {
+      at: new Date().toISOString(),
+      event: "audit_accepted",
+      actor: input.actor ?? signingAs,
+      detail: { lines: input.lines, reason: input.reason },
+    },
+    { signer: signingAs },
+  );
+}
+
+export function listSigners(repoDir: string): {
+  enrolled: boolean;
+  broken: string | null;
+  signers: Signer[];
+} {
+  const register = readRegister(readChain(repoDir));
+  return {
+    enrolled: register.enrolled,
+    broken: register.broken,
+    signers: [...register.signers.values()],
+  };
 }
 
 /** The trailer for a commit. Undefined while the log has no chained line. */
@@ -150,7 +353,8 @@ export function recordAuditHeads(repoDir: string): void {
  * changed places, or the loss of one of two equal lines.
  */
 export function verifyAuditLog(repoDir: string): AuditLogIssue[] {
-  const { lines, hashes, prevs, legacy, heads } = readChain(repoDir);
+  const chain = readChain(repoDir);
+  const { lines, hashes, prevs, legacy, heads } = chain;
   const present = new Set(hashes);
   const issues: AuditLogIssue[] = [];
   const broken = (message: string) =>
@@ -197,5 +401,25 @@ export function verifyAuditLog(repoDir: string): AuditLogIssue[] {
         message: `audit.jsonl: line ${i + 1} was not written by this version of the app`,
       });
   });
+
+  const register = readRegister(chain);
+  if (register.broken) {
+    issues.push({
+      severity: "error",
+      code: "audit_signature_invalid",
+      message: register.broken,
+    });
+  } else if (register.enrolled) {
+    for (let i = 0; i < lines.length; i++) {
+      const problem = register.problem(i);
+      if (problem && !register.acceptedBy(i)) {
+        issues.push({
+          severity: "error",
+          code: "audit_signature_invalid",
+          message: `audit.jsonl: line ${i + 1} ${problem}`,
+        });
+      }
+    }
+  }
   return issues;
 }

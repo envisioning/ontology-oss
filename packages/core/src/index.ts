@@ -12,6 +12,8 @@ export * from "./doc-links.js";
 export * from "./edge-impacts.js";
 export * from "./findings.js";
 export * from "./audit-log.js";
+export * from "./signer-keys.js";
+export * from "./signer-register.js";
 export * from "./invariants.js";
 export * from "./level.js";
 export * from "./paths.js";
