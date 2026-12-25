@@ -12,8 +12,10 @@ import {
   OrganizationSchema,
   type Proposal,
   SignalSchema,
+  StateInvariantSchema,
   TechnologyRefSchema,
   ThemeSchema,
+  VendorDependencySchema,
 } from "./schemas.js";
 
 export interface ValidationIssue {
@@ -50,6 +52,12 @@ export function validateEntityPayload(entityType: EntityType, value: unknown): v
       return;
     case "node":
       MapNodeProposalSchema.parse(value);
+      return;
+    case "vendor_dependency":
+      VendorDependencySchema.parse(value);
+      return;
+    case "invariant":
+      StateInvariantSchema.parse(value);
       return;
   }
 }

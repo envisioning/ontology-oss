@@ -218,6 +218,31 @@ export const MapNodeProposalSchema = z
   .passthrough();
 export type MapNodeProposal = z.infer<typeof MapNodeProposalSchema>;
 
+export const VendorDependencySchema = z.object({
+  id: z.string().regex(/^vendor-[a-z0-9-]+$/, "Expected vendor-<slug>"),
+  title: z.string().min(1),
+  class: z.literal("resource").default("resource"),
+  type: z.string().default("third_party_vendor"),
+  repo_count: z.number().int().min(0).default(0),
+  repos: z.array(z.string().min(1)).default([]),
+  signals: z.array(z.string().min(1)).default([]),
+  blast_radius: z.enum(["low", "medium", "high", "critical"]).optional(),
+  verified_date: z.string().min(4).optional(),
+  status: z.enum(["proposed", "active", "dismissed"]).default("proposed"),
+});
+export type VendorDependency = z.infer<typeof VendorDependencySchema>;
+
+export const StateInvariantSchema = z.object({
+  id: z.string().regex(/^inv-[a-z0-9-]+$/, "Expected inv-<slug>"),
+  title: z.string().min(1),
+  severity: z.enum(["low", "medium", "high", "critical"]).default("medium"),
+  summary: z.string().min(1),
+  enforcement: z.enum(["advisory", "gate", "hard_reject"]).default("advisory"),
+  target_node_ids: z.array(z.string().min(1)).default([]),
+  status: z.enum(["proposed", "active", "dismissed"]).default("proposed"),
+});
+export type StateInvariant = z.infer<typeof StateInvariantSchema>;
+
 export const EntityTypeSchema = z.enum([
   "organization",
   "challenge",
@@ -226,6 +251,8 @@ export const EntityTypeSchema = z.enum([
   "theme",
   "implication",
   "node",
+  "vendor_dependency",
+  "invariant",
 ]);
 export type EntityType = z.infer<typeof EntityTypeSchema>;
 

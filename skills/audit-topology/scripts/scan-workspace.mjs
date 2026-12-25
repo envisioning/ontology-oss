@@ -138,23 +138,17 @@ function scanWorkspace(workspaceDir) {
 
 function buildProposal(report) {
   const date = report.scanned_at.slice(0, 10);
-  return {
-    id: `prop-audit-topology-${date}`,
-    skill: "audit-topology",
-    model: "deterministic-scanner-v0",
-    origin: "inside_out",
-    created_at: report.scanned_at,
-    rationale: `Discovered ${report.vendors.length} third-party vendors across ${report.repos_scanned} local repositories (env var names & deploy configs only; no secret values read).`,
-    status: "pending",
-    items: report.vendors.map((v, idx) => ({
+  const vendorItems = report.vendors.map((v, idx) => {
+    const slug = v.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    return {
       item_id: `item-${idx + 1}`,
       op: "add",
       entity_type: "vendor_dependency",
-      path: `dependencies/${v.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.json`,
+      path: `dependencies/${slug}.json`,
       depends_on: [],
       triage: { status: "pending" },
       value: {
-        id: `vendor-${v.vendor.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`,
+        id: `vendor-${slug}`,
         title: v.vendor,
         class: "resource",
         type: "third_party_vendor",
@@ -162,9 +156,38 @@ function buildProposal(report) {
         repos: v.repos,
         signals: v.signals,
         verified_date: date,
+        status: "proposed",
       },
-    })),
-    candidate_invariants: report.candidate_invariants,
+    };
+  });
+
+  const invariantItems = report.candidate_invariants.map((inv, idx) => ({
+    item_id: `item-${vendorItems.length + idx + 1}`,
+    op: "add",
+    entity_type: "invariant",
+    path: `invariants/${inv.invariant}.json`,
+    depends_on: [],
+    triage: { status: "pending" },
+    value: {
+      id: `inv-${inv.invariant}`,
+      title: inv.invariant,
+      severity: inv.severity,
+      summary: inv.summary,
+      enforcement: "advisory",
+      target_node_ids: [],
+      status: "proposed",
+    },
+  }));
+
+  return {
+    id: `prop-audit-topology-${date}`,
+    skill: "audit-topology",
+    model: "deterministic-scanner-v0",
+    origin: "internal_context",
+    created_at: report.scanned_at,
+    rationale: `Discovered ${report.vendors.length} third-party vendors and ${report.candidate_invariants.length} candidate invariants across ${report.repos_scanned} local repositories (env var names & deploy configs only; no secret values read).`,
+    status: "pending",
+    items: [...vendorItems, ...invariantItems],
   };
 }
 
@@ -175,7 +198,7 @@ if (args.out) {
   const proposal = buildProposal(report);
   fs.mkdirSync(path.dirname(args.out), { recursive: true });
   fs.writeFileSync(args.out, JSON.stringify(proposal, null, 2) + "\n", "utf8");
-  console.log(`Wrote proposal (${proposal.items.length} vendors, ${proposal.candidate_invariants.length} invariants) to ${args.out}`);
+  console.log(`Wrote proposal (${report.vendors.length} vendors, ${report.candidate_invariants.length} invariants) to ${args.out}`);
 } else if (args.json) {
   console.log(JSON.stringify(report, null, 2));
 } else {

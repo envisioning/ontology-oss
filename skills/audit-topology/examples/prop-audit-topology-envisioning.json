@@ -2,9 +2,9 @@
   "id": "prop-audit-topology-2026-12-25",
   "skill": "audit-topology",
   "model": "deterministic-scanner-v0",
-  "origin": "inside_out",
-  "created_at": "2026-12-25T11:09:10.381Z",
-  "rationale": "Discovered 15 third-party vendors across 34 local repositories (env var names & deploy configs only; no secret values read).",
+  "origin": "internal_context",
+  "created_at": "2026-12-25T11:13:42.813Z",
+  "rationale": "Discovered 15 third-party vendors and 2 candidate invariants across 34 local repositories (env var names & deploy configs only; no secret values read).",
   "status": "pending",
   "items": [
     {
@@ -39,7 +39,8 @@
           "env:NEXT_PUBLIC_TURNSTILE_SITE_KEY",
           "env:TURNSTILE_SECRET_KEY"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -85,7 +86,8 @@
           "env:SUPABASE_SERVICE_ROLE_KEY_WEBSITE_ACCOUNTS",
           "env:SUPABASE_URL_CMS"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -121,7 +123,8 @@
           "env:VERCEL_SANDBOX_VCPUS",
           "env:VERCEL_TEAM_ID"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -151,7 +154,8 @@
           "env:OPENROUTER_NANO_BANANA_PRO",
           "env:OPENROUTER_SCAN_CREATE"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -182,7 +186,8 @@
           "env:CLOUDINARY_CLOUD_NAME",
           "env:NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -215,7 +220,8 @@
           "env:SLACK_SUPPORT_CASES_WEBHOOK_URL",
           "env:SLACK_WEBHOOK_URL"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -246,7 +252,8 @@
           "env:POSTMARK_API_KEY",
           "env:POSTMARK_SERVER_TOKEN"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -271,7 +278,8 @@
         "signals": [
           "env:AI_GATEWAY_API_KEY"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -299,7 +307,8 @@
           "env:GOOGLE_REDIRECT_URI",
           "env:NEXT_PUBLIC_GOOGLE_MAPS_API_KEY"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -323,7 +332,8 @@
         "signals": [
           "env:AISA_API_KEY"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -347,7 +357,8 @@
         "signals": [
           "env:DATOCMS_API_TOKEN"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -374,7 +385,8 @@
           "env:GITHUB_APP_PRIVATE_KEY",
           "env:GITHUB_WEBHOOK_SECRET"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -398,7 +410,8 @@
         "signals": [
           "env:OPENAI_API_KEY"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -425,7 +438,8 @@
           "env:POSTHOG_PROJECT_ID",
           "env:POSTHOG_SIGNALS_EVENT_DICTIONARY_VERSION"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
     },
     {
@@ -450,20 +464,47 @@
           "env:STRIPE_SECRET_KEY",
           "env:STRIPE_WEBHOOK_SECRET"
         ],
-        "verified_date": "2026-12-25"
+        "verified_date": "2026-12-25",
+        "status": "proposed"
       }
-    }
-  ],
-  "candidate_invariants": [
-    {
-      "invariant": "service-role-blast-radius",
-      "severity": "high",
-      "summary": "SUPABASE_SERVICE_ROLE_KEY referenced across 7 repos (core-oss, core-web, event-bff, hindsight, hobb, research, www). Restrict to server-side BFF/worker repos."
     },
     {
-      "invariant": "llm-spend-containment",
-      "severity": "high",
-      "summary": "Direct LLM provider keys (OpenRouter, OpenAI) present across 5 repos. Route through a single metered AI Gateway with per-repo spend caps."
+      "item_id": "item-16",
+      "op": "add",
+      "entity_type": "invariant",
+      "path": "invariants/service-role-blast-radius.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "inv-service-role-blast-radius",
+        "title": "service-role-blast-radius",
+        "severity": "high",
+        "summary": "SUPABASE_SERVICE_ROLE_KEY referenced across 7 repos (core-oss, core-web, event-bff, hindsight, hobb, research, www). Restrict to server-side BFF/worker repos.",
+        "enforcement": "advisory",
+        "target_node_ids": [],
+        "status": "proposed"
+      }
+    },
+    {
+      "item_id": "item-17",
+      "op": "add",
+      "entity_type": "invariant",
+      "path": "invariants/llm-spend-containment.json",
+      "depends_on": [],
+      "triage": {
+        "status": "pending"
+      },
+      "value": {
+        "id": "inv-llm-spend-containment",
+        "title": "llm-spend-containment",
+        "severity": "high",
+        "summary": "Direct LLM provider keys (OpenRouter, OpenAI) present across 5 repos. Route through a single metered AI Gateway with per-repo spend caps.",
+        "enforcement": "advisory",
+        "target_node_ids": [],
+        "status": "proposed"
+      }
     }
   ]
 }
