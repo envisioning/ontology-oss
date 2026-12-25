@@ -22,4 +22,5 @@ jobs:
       - run: pnpm check
       - run: pnpm test
       # The deploy scripts run on no pull request. A script that does not parse stops every deploy.
-      - run: for f in deploy/cloudflare/*.mjs; do node --check "$f" || exit 1; done
+      # The public export has no deploy folder, so the step skips there.
+      - run: if [ -d deploy/cloudflare ]; then for f in deploy/cloudflare/*.mjs; do node --check "$f" || exit 1; done; fi
