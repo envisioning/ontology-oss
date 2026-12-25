@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { applyMapNode } from "./map-node.js";
-import { appendAudit } from "./audit-log.js";
+import { appendAudit, assertCanAudit } from "./audit-log.js";
 import { checkInvariants, type InvariantViolation } from "./invariants.js";
 import type { TechRegistryIndex } from "./registry.js";
 import { appendRejection, commitAuditLog, commitRepoChanges, writeJsonFile } from "./repo.js";
@@ -28,6 +28,7 @@ export function stageProposal(
   repoDir: string,
   proposal: Proposal,
   registry: TechRegistryIndex | null = null,
+  opts: { signer?: string } = {},
 ): { path: string; proposal: Proposal } {
   const parsed = withArrows(ProposalSchema.parse(proposal));
   const check = validateProposalAgainstRepo(repoDir, parsed, registry);
@@ -39,25 +40,32 @@ export function stageProposal(
     throw new Error(`Proposal '${parsed.id}' failed validation: ${details}`);
   }
 
+  const signer =
+    assertCanAudit(repoDir, { event: "proposal_staged", actor: parsed.skill }, opts) ?? undefined;
+
   const invResult = checkInvariants(repoDir, parsed);
   if (!invResult.ok) {
-    refuse(repoDir, parsed.id, parsed.skill, "staging", invResult.hard_rejected);
+    refuse(repoDir, parsed.id, parsed.skill, "staging", invResult.hard_rejected, true, signer);
   }
 
   const outPath = path.join(repoDir, "proposals", `${parsed.id}.json`);
   writeJsonFile(outPath, parsed);
-  appendAudit(repoDir, {
-    at: new Date().toISOString(),
-    event: "proposal_staged",
-    actor: parsed.skill,
-    proposal_id: parsed.id,
-    detail: {
-      model: parsed.model,
-      item_count: parsed.items.length,
-      invariant_advisories: invResult.advisories.length,
-      invariant_gated: invResult.gated.length,
+  appendAudit(
+    repoDir,
+    {
+      at: new Date().toISOString(),
+      event: "proposal_staged",
+      actor: parsed.skill,
+      proposal_id: parsed.id,
+      detail: {
+        model: parsed.model,
+        item_count: parsed.items.length,
+        invariant_advisories: invResult.advisories.length,
+        invariant_gated: invResult.gated.length,
+      },
     },
-  });
+    { signer },
+  );
   return { path: outPath, proposal: parsed };
 }
 
@@ -65,6 +73,7 @@ export interface TriageDecision {
   itemId: string;
   action: "accept" | "edit" | "dismiss";
   actor: string;
+  signer?: string;
   reason?: string;
   editedValue?: Record<string, unknown>;
 }
@@ -93,18 +102,23 @@ function refuse(
   stage: "staging" | "acceptance",
   violations: InvariantViolation[],
   commit = true,
+  signer?: string,
 ): never {
   const reasons = violations
     .map((v) => `${v.invariant_id} (${v.item_id}): ${v.message}`)
     .join("; ");
-  appendAudit(repoDir, {
-    at: new Date().toISOString(),
-    event: "proposal_refused",
-    actor,
-    proposal_id: proposalId,
-    entity_id: stage === "acceptance" ? violations[0]?.item_id : undefined,
-    detail: { stage, violations },
-  });
+  appendAudit(
+    repoDir,
+    {
+      at: new Date().toISOString(),
+      event: "proposal_refused",
+      actor,
+      proposal_id: proposalId,
+      entity_id: stage === "acceptance" ? violations[0]?.item_id : undefined,
+      detail: { stage, violations },
+    },
+    { signer },
+  );
   let note = "";
   if (commit) {
     try {
@@ -154,6 +168,12 @@ export function triageProposalItem(
   let commitSha: string | null = null;
 
   if (decision.action === "dismiss") {
+    const signer =
+      assertCanAudit(
+        repoDir,
+        { event: "proposal_dismissed", actor: decision.actor },
+        { signer: decision.signer },
+      ) ?? undefined;
     const reason = decision.reason?.trim() || "Dismissed during human triage";
     item.triage = { status: "dismissed", actor: decision.actor, reason, at: now };
 
@@ -181,14 +201,18 @@ export function triageProposalItem(
       reason,
     });
 
-    appendAudit(repoDir, {
-      at: now,
-      event: "proposal_dismissed",
-      actor: decision.actor,
-      proposal_id: proposal.id,
-      entity_id: item.item_id,
-      detail: { path: item.path, reason },
-    });
+    appendAudit(
+      repoDir,
+      {
+        at: now,
+        event: "proposal_dismissed",
+        actor: decision.actor,
+        proposal_id: proposal.id,
+        entity_id: item.item_id,
+        detail: { path: item.path, reason },
+      },
+      { signer },
+    );
   } else {
     const nextValue = decision.action === "edit" && decision.editedValue
       ? decision.editedValue
@@ -199,6 +223,13 @@ export function triageProposalItem(
     const wrongPath = itemPathIssue(item);
     if (wrongPath) throw new Error(wrongPath);
 
+    const signer =
+      assertCanAudit(
+        repoDir,
+        { event: "proposal_accepted", actor: decision.actor },
+        { signer: decision.signer },
+      ) ?? undefined;
+
     // The value or the rules can have changed since staging, and "gate" stops here.
     const checked = checkInvariants(repoDir, {
       ...proposal,
@@ -206,7 +237,7 @@ export function triageProposalItem(
     });
     const stopped = [...checked.hard_rejected, ...checked.gated];
     if (stopped.length > 0) {
-      refuse(repoDir, proposal.id, decision.actor, "acceptance", stopped, opts.commit);
+      refuse(repoDir, proposal.id, decision.actor, "acceptance", stopped, opts.commit, signer);
     }
 
     const targetPath = path.join(repoDir, item.path);
@@ -216,20 +247,24 @@ export function triageProposalItem(
     if (item.entity_type === "signal" && fs.existsSync(targetPath)) {
       const existing = SignalSchema.parse(JSON.parse(fs.readFileSync(targetPath, "utf8")));
       if (existing.grounding_override) {
-        appendAudit(repoDir, {
-          at: now,
-          event: "grounding_skipped",
-          actor: proposal.skill,
-          entity_id: existing.id,
-          proposal_id: proposal.id,
-          detail: {
-            would_have_set: {
-              grounding: nextValue.grounding,
-              grounding_rationale: nextValue.grounding_rationale,
+        appendAudit(
+          repoDir,
+          {
+            at: now,
+            event: "grounding_skipped",
+            actor: proposal.skill,
+            entity_id: existing.id,
+            proposal_id: proposal.id,
+            detail: {
+              would_have_set: {
+                grounding: nextValue.grounding,
+                grounding_rationale: nextValue.grounding_rationale,
+              },
+              preserved_override: existing.grounding_override,
             },
-            preserved_override: existing.grounding_override,
           },
-        });
+          { signer },
+        );
         finalValue = {
           ...nextValue,
           grounding: existing.grounding,
@@ -277,14 +312,18 @@ export function triageProposalItem(
       at: now,
     };
 
-    appendAudit(repoDir, {
-      at: now,
-      event: "proposal_accepted",
-      actor: decision.actor,
-      proposal_id: proposal.id,
-      entity_id: item.item_id,
-      detail: { path: item.path, action: decision.action },
-    });
+    appendAudit(
+      repoDir,
+      {
+        at: now,
+        event: "proposal_accepted",
+        actor: decision.actor,
+        proposal_id: proposal.id,
+        entity_id: item.item_id,
+        detail: { path: item.path, action: decision.action },
+      },
+      { signer },
+    );
   }
 
   proposal.status = recomputeProposalStatus(proposal);

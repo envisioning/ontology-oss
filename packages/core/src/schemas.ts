@@ -573,6 +573,9 @@ export const AuditEntrySchema = z.object({
     "grounding_override_cleared",
     "grounding_skipped",
     "human_override_set",
+    "signer_added",
+    "signer_revoked",
+    "audit_accepted",
   ]),
   actor: z.string().min(1),
   entity_id: z.string().optional(),
@@ -580,6 +583,9 @@ export const AuditEntrySchema = z.object({
   detail: z.record(z.unknown()).default({}),
   /** Fingerprints of the lines before this one. Lines from before decision 0013 have none. */
   prev: z.array(z.string()).optional(),
+  /** The key that signed this line, and its signature (decision 0014). `sig` is always the last field. */
+  signer: z.string().optional(),
+  sig: z.string().optional(),
 });
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;
 
