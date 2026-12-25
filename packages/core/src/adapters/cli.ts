@@ -66,7 +66,8 @@ export async function runCliAdapter(request: AdapterRequest): Promise<AdapterRes
   }
 
   const cliVersion = getBinaryVersion(bin);
-  const fullPrompt = request.systemPrompt
+  // claude has a flag for it, which also keeps its own long instructions out of the call.
+  const fullPrompt = request.systemPrompt && provider !== "claude"
     ? `${request.systemPrompt}\n\n---\n\n${request.prompt}`
     : request.prompt;
 
@@ -75,9 +76,10 @@ export async function runCliAdapter(request: AdapterRequest): Promise<AdapterRes
     args.push("-p", fullPrompt, "--output-format", "json");
     // Load nothing the prompt does not use: no MCP servers, settings, skills or CLAUDE.md.
     args.push("--strict-mcp-config", "--setting-sources", "", "--disable-slash-commands");
+    if (request.systemPrompt) args.push("--system-prompt", request.systemPrompt);
     if (model) args.push("--model", model);
     if (request.allowWeb) {
-      args.push("--allowedTools", "WebSearch,WebFetch");
+      args.push("--tools", "WebSearch,WebFetch", "--allowedTools", "WebSearch,WebFetch");
     } else {
       args.push("--tools", "");
     }
@@ -108,15 +110,19 @@ export async function runCliAdapter(request: AdapterRequest): Promise<AdapterRes
   }
 
   try {
-    const { stdout, stderr } = await execFileAsync(bin, args, {
+    const running = execFileAsync(bin, args, {
       timeout: request.timeoutMs ?? 180_000,
       maxBuffer: 16 * 1024 * 1024,
       env: process.env,
     });
+    // The prompt is an argument. An open stdin only makes claude wait for more.
+    running.child.stdin?.end();
+    const { stdout, stderr } = await running;
 
     let rawText = stdout.trim();
     let resolvedModel = model ? `${provider}:${model}` : provider;
     let webSearchRequests: number | null = null;
+    let tokens: number | undefined;
 
     // Unwrap JSON envelope returned by claude -p --output-format json or gemini -p --output-format json
     try {
@@ -130,6 +136,14 @@ export async function runCliAdapter(request: AdapterRequest): Promise<AdapterRes
         resolvedModel = envelope.model;
       }
       const usage = envelope.usage as Record<string, unknown> | undefined;
+      if (usage) {
+        tokens = [
+          "input_tokens",
+          "cache_creation_input_tokens",
+          "cache_read_input_tokens",
+          "output_tokens",
+        ].reduce((sum, key) => sum + (Number(usage[key]) || 0), 0);
+      }
       const serverToolUse = usage?.server_tool_use as Record<string, unknown> | undefined;
       if (typeof serverToolUse?.web_search_requests === "number") {
         webSearchRequests = serverToolUse.web_search_requests;
@@ -147,6 +161,7 @@ export async function runCliAdapter(request: AdapterRequest): Promise<AdapterRes
       resolvedModel,
       cliVersion,
       webSearchRequests,
+      tokens,
       error: stderr.trim() && !rawText ? stderr.trim() : undefined,
     };
   } catch (err) {

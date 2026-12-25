@@ -1,76 +1,77 @@
 import type { ReactNode } from "react";
 import { BusinessBlocks } from "./BusinessBlocks";
-import { OrgSymbol } from "./Symbol";
+import { Count } from "./Count";
+import { MapGuide } from "./Tour";
+import { LangSwitch } from "./LangSwitch";
+import { ThemeSwitch } from "./ThemeSwitch";
+import { MapSwitch } from "./MapSwitch";
 import { Name, Names } from "./Names";
 import { NodeRow, ShowAll } from "./NodeRow";
+import { Numbers } from "./Numbers";
 import { type Expansion, SectionTitle } from "./SidebarLists";
 import { SHELF_HELP, TO_VERIFY_HELP, VALUE_HELP, writeOut } from "./glossary";
-import type { Model } from "./model";
+import { lead, numberText, t } from "./i18n";
+import { type Model, NEWEST_SIGNALS } from "./model";
 import type { Nav } from "./nav";
 import { sentenceCase } from "./search-index";
+import { RelatedRow } from "./RelatedRow";
+import { McpConnect } from "./McpConnect";
+import { RepoLinks } from "./RepoLinks";
+import { publicOnly } from "./welcome-tour";
 import type { TechnologyRow } from "./technology";
+import { UpcomingBlock } from "./Upcoming";
+import { useSeen } from "./seen";
+import { Updates } from "./Updates";
+import { SignalRow } from "./SignalRow";
+import { WhatsNew } from "./WhatsNew";
 
-const NEWEST = 4;
+const NEWEST = NEWEST_SIGNALS;
+/** Researched technologies on the Overview before "Show all", over every stance */
+const MAIN_TECH = 4;
 const SHOWN = 4;
-const TRACES = 3;
-/** A longer text about the organization starts folded, so what changed stays on the first screen. */
-const FOLD_AT = 320;
 
 interface OverviewProps {
   model: Model;
   loading: boolean;
   expansion: Expansion;
   onList: (list: Nav["list"]) => void;
+  /** The question to the reader, last on the page */
+  feedback?: ReactNode;
+  /** Plays the welcome again; absent when the map has none */
+  onWelcome?: () => void;
 }
 
 /** The first page: what matters on this map now. Everything here is an item of the map, or leads to one. */
-export function Overview({ model, loading, expansion, onList }: OverviewProps) {
+export function Overview({ model, loading, expansion, onList, feedback, onWelcome }: OverviewProps) {
+  const seen = useSeen();
   if (loading) return <Placeholder />;
-  const { callouts, signalsByDate, technology, unprovenIds } = model;
+  const { signalsByDate, technology, unprovenIds } = model;
   const about = writeOut("", [model.payload?.org?.summary ?? ""]).text[0] ?? "";
-  const isLong = about.length > FOLD_AT;
+  const read = model.payload?.org?.latest_read;
+  // Data published before sentences carried signals has none here.
+  const readSentences = read?.sentences ?? [];
+  const readTexts = writeOut("", readSentences.map((s) => s.text)).text;
+  const confirmed = new Set((model.payload?.signals ?? []).filter((s) => s.grounding === "verified").map((s) => s.id));
   const questions = model.payload?.competency_questions ?? [];
+  const goals = (model.payload?.challenges ?? []).filter((c) => c.kind === "goal");
 
   // With live records the page starts with the organization itself, and the outside world is what
   // touches it. Its technology is on the layers then. Without them the outside world leads.
   const business = model.business;
   const relevant = business ? signalsByDate.filter((s) => model.touchesBusiness(s.id)) : signalsByDate;
-  const newest = relevant.slice(0, NEWEST);
-
-  // Up to TRACES concrete signal -> technology -> challenge chains so a first-time reader can see how the map works.
-  const traces = (() => {
-    if (business) return [];
-    const imps = (model.payload?.implications ?? []).filter(
-      (i) => i.status !== "rejected" && i.signal_id && i.tech_id && i.challenge_id,
-    );
-    const seenChallenges = new Set<string>();
-    const picked: typeof imps = [];
-    for (const imp of imps) {
-      if (picked.length >= TRACES) break;
-      if (imp.challenge_id && !seenChallenges.has(imp.challenge_id)) {
-        seenChallenges.add(imp.challenge_id);
-        picked.push(imp);
-      }
-    }
-    for (const imp of imps) {
-      if (picked.length >= TRACES) break;
-      if (!picked.includes(imp)) picked.push(imp);
-    }
-    return picked.map((imp) => ({
-      id: imp.id,
-      direction: imp.direction,
-      horizon: imp.time_horizon,
-      summary: imp.impact_summary,
-      signal: { id: imp.signal_id!, title: model.row(imp.signal_id!).title },
-      tech: { id: imp.tech_id!, title: model.row(imp.tech_id!).title },
-      challenge: { id: imp.challenge_id!, title: model.row(imp.challenge_id!).title },
-    }));
-  })();
+  // What the latest read already tells stands there, not here again.
+  const told = new Set(readSentences.flatMap((r) => r.signal_ids));
+  const newest = relevant.filter((s) => !told.has(s.id)).slice(0, NEWEST);
+  const freshCount =
+    signalsByDate.filter((s) => seen.isNew(s.observed_at)).length +
+    model.upcomingByDate.filter((u) => seen.isNew(u.added_at)).length;
+  const researchCount = technology.stances.reduce((n, s) => n + s.rows.length, 0);
+  const researchOpen = expansion.isOpen("tech:research");
 
   /** A list that starts short and unfolds in place */
   const folding = <T,>(key: string, items: T[], render: (item: T) => ReactNode) => (
     <>
-      <div className="space-y-1">{(expansion.isOpen(key) ? items : items.slice(0, SHOWN)).map(render)}</div>
+      <div className="grows space-y-1">{(expansion.isOpen(key) ? items : items.slice(0, SHOWN)).map(render)}</div>
       {items.length > SHOWN && (
         <ShowAll open={expansion.isOpen(key)} count={items.length} onPress={() => expansion.toggle(key)} />
       )}
@@ -89,12 +90,12 @@ export function Overview({ model, loading, expansion, onList }: OverviewProps) {
         links={0}
         summary={undefined}
         // The heading above already names the stance.
-        badge={stance ? row.badge?.replace(` · ${sentenceCase(stance)}`, "") : row.badge}
-        facts={row.facts.filter((f) => f.text.startsWith("Owner "))}
+        badge={stance ? row.badge?.replace(` · ${t(sentenceCase(stance))}`, "") : row.badge}
+        facts={row.facts.filter((f) => f.label === "Owner")}
       >
         {effects.map((e) => (
           <Note key={e.label}>
-            <Names lead={e.label} names={e.names} />
+            <Names lead={lead(e.label)} names={e.names} />
           </Note>
         ))}
       </NodeRow>
@@ -104,88 +105,117 @@ export function Overview({ model, loading, expansion, onList }: OverviewProps) {
   return (
     <>
       <h2 tabIndex={-1} data-heading="" className="sr-only">
-        Overview
+        {t("Overview")}
       </h2>
       {/* Wider screens have the name in the top bar. */}
-      <p className="md:hidden flex items-center gap-2 text-base font-semibold leading-snug text-white">
-        <OrgSymbol svg={model.payload?.symbol} />
-        {model.payload?.org?.name ?? <span className="sk inline-block h-4 w-40 rounded" aria-hidden="true" />}
-      </p>
+      <div className="md:hidden flex items-center gap-2 text-base font-semibold leading-snug text-ink">
+        <div className="min-w-0 flex-1">
+          {model.payload?.org ? (
+            <MapSwitch name={model.payload.org.name} symbol={model.payload.symbol} />
+          ) : (
+            <span className="sk inline-block h-4 w-40 rounded" aria-hidden="true" />
+          )}
+        </div>
+        {import.meta.env.VITE_STATIC_MODE === "1" && <Updates />}
+        <LangSwitch />
+        <ThemeSwitch />
+      </div>
       {business && <BusinessBlocks business={business} model={model} expansion={expansion} />}
       {about && !business && (
-        <section aria-label="About" className="md:!mt-0">
+        <section aria-label={t("About")} className="md:!mt-0">
           <p
-            className={`text-[13px] leading-relaxed text-white/85 ${
-              isLong && !expansion.isOpen("about") ? "line-clamp-4" : ""
-            }`}
+            className="text-[13px] leading-relaxed text-ink/85"
           >
             {about}
           </p>
-          {isLong && (
-            <ShowAll open={expansion.isOpen("about")} more="Read all" onPress={() => expansion.toggle("about")} />
-          )}
+          <MapGuide onWelcome={onWelcome} />
         </section>
       )}
+      <WhatsNew payload={model.payload} />
+      {!business && <Numbers model={model} expansion={expansion} />}
 
-      {traces.length > 0 && (
-        <section aria-label="Follow a trace">
-          <SectionTitle
-            label="Follow a trace"
-            note="Each trace links an outside signal to a technology and the strategic challenge it moves. Click any step to light it up on the map."
-          />
-          <div className="space-y-1.5">
-            {traces.map((t) => (
-              <div
-                key={t.id}
-                className="px-3 md:px-2.5 py-2.5 md:py-2 rounded-lg md:rounded border border-white/10 bg-[#1e1f27] space-y-1"
-              >
-                <div className="flex items-center justify-between gap-2 text-[11px] uppercase tracking-wider text-white/65">
-                  <span>{sentenceCase(t.direction)}</span>
-                  <span className="font-mono">{t.horizon}</span>
-                </div>
-                <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/65">Signal: </span>
-                  <Name to={t.signal} />
-                </p>
-                <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/65">↳ Tech: </span>
-                  <Name to={t.tech} />
-                </p>
-                <p className="text-xs leading-snug text-white/85">
-                  <span className="text-white/65">↳ Challenge: </span>
-                  <Name to={t.challenge} />
-                </p>
-                <p className="text-[11px] leading-snug text-white/65 line-clamp-2 pt-0.5">{t.summary}</p>
-              </div>
-            ))}
+      {read && readSentences.length > 0 && (
+        <section aria-label={t("Latest read")}>
+          <SectionTitle label={t("Latest read")} note={read.as_of} />
+          <div className="space-y-1">
+            {readSentences.map((s, i) => {
+              const [first, ...others] = s.signal_ids.filter(model.has);
+              if (!first) {
+                return (
+                  <p
+                    key={s.text}
+                    className="rounded-lg dense:rounded border border-ink/10 bg-raised px-3 dense:px-2.5 py-2.5 dense:py-1.5 text-sm dense:text-xs font-medium leading-snug text-ink/85"
+                  >
+                    {readTexts[i]}
+                  </p>
+                );
+              }
+              // The card is the sentence; what it unfolds is the signal behind it.
+              const row = model.row(first);
+              return (
+                <NodeRow
+                  key={s.text}
+                  id={first}
+                  at={`latest read ${i}`}
+                  {...row}
+                  title={readTexts[i] ?? s.text}
+                  wholeTitle
+                  type={undefined}
+                  links={0}
+                  summary={undefined}
+                  facts={row.facts?.filter((f) => f.label === "Date" || f.label === "From")}
+                >
+                  {others.length > 0 && (
+                    <Note>
+                      {t("Signal:")}
+                      {others.map((id) => (
+                        <span key={id} className="block py-1">
+                          <Name to={{ id, title: model.row(id).title }} />
+                        </span>
+                      ))}
+                    </Note>
+                  )}
+                  {[first, ...others].some((id) => !confirmed.has(id)) && (
+                    <Note>{t("Not yet confirmed by a source")}</Note>
+                  )}
+                </NodeRow>
+              );
+            })}
           </div>
         </section>
       )}
 
+      {freshCount > 0 && (
+        <p className="text-sm font-semibold leading-snug text-ink" aria-live="polite">
+          {t("{n} new since your last visit", { n: freshCount })}
+        </p>
+      )}
+
+      {goals.length > 0 && (
+        <section aria-label={t("Goals")}>
+          <SectionTitle label={t("Goals")} count={goals.length} note={t(SHELF_HELP.Goals)} />
+          {folding("goals", goals, (g) => (
+            <NodeRow key={g.id} id={g.id} {...model.row(g.id)} />
+          ))}
+        </section>
+      )}
+
+      <UpcomingBlock model={model} items={model.comingUp} at="coming up" />
+
       {newest.length > 0 && (
-        <section aria-label="Newest signals">
+        <section aria-label={t("Newest signals")}>
           <SectionTitle
-            label={business ? "Outside changes" : "Newest signals"}
-            note={business ? "The newest signals about a client, an offering or a channel." : SHELF_HELP.Signals}
+            label={business ? t("Outside changes") : t("Newest signals")}
+            count={signalsByDate.length}
+            note={t(business ? "The newest signals about a client, an offering or a channel." : SHELF_HELP.Signals)}
           />
           <div className="space-y-1">
             {newest.map((s) => {
-              const row = model.row(s.id);
+              const meaning = model.meaningOf(s.id);
               return (
-                <NodeRow
-                  key={s.id}
-                  id={s.id}
-                  at="newest"
-                  {...row}
-                  type={undefined}
-                  links={0}
-                  facts={row.unproven ? [{ text: row.unproven }] : []}
-                  summary={undefined}
-                >
-                  {model.meaningOf(s.id).map((m) => (
-                    <Note key={m}>{m}</Note>
-                  ))}
-                </NodeRow>
+                <SignalRow key={s.id} model={model} signal={s} at="newest" brief>
+                  {meaning.length > 0 && meaning.map((m) => <p key={m}>{m}</p>)}
+                </SignalRow>
               );
             })}
           </div>
@@ -195,93 +225,65 @@ export function Overview({ model, loading, expansion, onList }: OverviewProps) {
         </section>
       )}
 
-      {!business && technology.inUse.length > 0 && (
-        <section aria-label="Technology in use">
-          <SectionTitle label="Technology in use" count={technology.inUse.length} />
-          {folding("tech:use", technology.inUse, (r) => technologyRow(r))}
-        </section>
-      )}
-
-      {!business && technology.stances.length > 0 && (
-        <section aria-label="From Envisioning research">
-          <SectionTitle
-            label="From Envisioning research"
-            count={technology.stances.reduce((n, s) => n + s.rows.length, 0)}
-          />
-          <div className="space-y-2">
-            {technology.stances.map(({ stance, rows }) => (
-              <div key={stance}>
-                <h4 className="py-1 text-[11px] leading-snug text-white/75">
-                  <span className="font-semibold text-white">{stance ? sentenceCase(stance) : "No stance yet"}</span>
-                  {VALUE_HELP[sentenceCase(stance)] && <span className="block">{VALUE_HELP[sentenceCase(stance)]}</span>}
-                </h4>
-                {folding(`tech:${stance}`, rows, (r) => technologyRow(r, stance))}
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
-      {!business && technology.related.length > 0 && (
-        <section aria-label="Related, not assessed">
-          <SectionTitle label="Related, not assessed" count={technology.related.length} />
-          {folding("tech:related", technology.related, (t) => (
-            <div
-              key={t.id}
-              className="relative px-3 md:px-2.5 py-2.5 md:py-1.5 rounded-lg md:rounded border border-white/10 bg-[#1e1f27] transition-colors hover:border-white/40"
-            >
-              <a
-                href={t.url}
-                target="_blank"
-                rel="noreferrer"
-                className="row-main block text-sm md:text-xs font-medium leading-snug text-white/85"
-              >
-                {t.title} <span aria-hidden="true">↗</span>
-              </a>
-              <span className="block mt-0.5 text-xs md:text-[11px] leading-snug text-white/65">
-                Close to <Name to={t.near} />
-              </span>
-              <span className="mt-0.5 text-xs md:text-[11px] leading-snug text-white/75 line-clamp-2">{t.summary}</span>
-            </div>
-          ))}
-        </section>
-      )}
-
-      {callouts.length > 0 && (
-        <section aria-label="Stands out">
-          <SectionTitle label="Stands out" />
-          <div className="space-y-1">
-            {callouts.map((c) => (
-              <NodeRow
-                key={c.slug}
-                id={c.slug}
-                at="stands out"
-                {...model.row(c.slug)}
-                links={0}
-                facts={[]}
-                summary={undefined}
-                badge={undefined}
-              >
-                <Note>{c.fact}</Note>
-              </NodeRow>
-            ))}
-          </div>
-        </section>
-      )}
-
       {questions.length > 0 && (
-        <section aria-label="Strategic questions">
-          <SectionTitle label="Strategic questions" count={questions.length} note={SHELF_HELP["Strategic Questions"]} />
+        <section aria-label={t("Strategic questions")}>
+          <SectionTitle label={t("Strategic questions")} count={questions.length} note={t(SHELF_HELP["Strategic Questions"])} />
           {folding("questions", questions, (q) => (
             <NodeRow
               key={q.id}
               id={q.id}
               {...model.row(q.id)}
-              type={sentenceCase(q.category)}
+              type={t(sentenceCase(q.category))}
               links={0}
               facts={[]}
             />
           ))}
+        </section>
+      )}
+
+      {!business && technology.stances.length > 0 && (
+        <section aria-label={t("From Envisioning research")}>
+          <SectionTitle
+            label={t("From Envisioning research")}
+            count={researchCount}
+          />
+          <div className="space-y-2">
+            {technology.stances.map(({ stance, rows }, i) => {
+              // The first MAIN_TECH rows over all stances show; the rest unfold with "Show all".
+              const before = technology.stances.slice(0, i).reduce((n, s) => n + s.rows.length, 0);
+              const shown = researchOpen ? rows : rows.slice(0, Math.max(0, MAIN_TECH - before));
+              if (shown.length === 0) return null;
+              return (
+                <div key={stance}>
+                  <h4 className="py-1 text-[11px] leading-snug text-ink/75">
+                    <span className="font-semibold text-ink">{t(stance ? sentenceCase(stance) : "No stance yet")}</span>
+                    {VALUE_HELP[sentenceCase(stance)] && <span className="block">{t(VALUE_HELP[sentenceCase(stance)] ?? "")}</span>}
+                  </h4>
+                  <div className="space-y-1">{shown.map((r) => technologyRow(r, stance))}</div>
+                </div>
+              );
+            })}
+          </div>
+          {/* Nobody judged these for this organization, so they wait behind "Show all". */}
+          {researchOpen && technology.related.length > 0 && (
+            <div className="page-in mt-2">
+              <h4 className="py-1 text-[11px] font-semibold leading-snug text-ink">{t("Related, not assessed")}</h4>
+              <div className="space-y-1">
+                {technology.related.map((r) => (
+                  <RelatedRow
+                    key={r.id}
+                    technology={r}
+                    research={model.payload?.research?.[r.id]}
+                    color={model.row(r.near.id).color}
+                    expansion={expansion}
+                  />
+                ))}
+              </div>
+            </div>
+          )}
+          {researchCount + technology.related.length > MAIN_TECH && (
+            <ShowAll open={researchOpen} count={researchCount + technology.related.length} onPress={() => expansion.toggle("tech:research")} />
+          )}
         </section>
       )}
 
@@ -290,22 +292,25 @@ export function Overview({ model, loading, expansion, onList }: OverviewProps) {
           type="button"
           data-row="list:verify"
           onClick={() => onList("verify")}
-          className="w-full px-3 md:px-2.5 py-2.5 md:py-1.5 rounded-lg md:rounded border border-white/10 bg-[#1e1f27] flex items-center justify-between gap-2 text-sm md:text-xs font-medium text-white/85 transition-colors hover:border-white/40"
+          className="w-full px-3 dense:px-2.5 py-2.5 dense:py-1.5 rounded-lg dense:rounded border border-ink/10 bg-raised flex items-center justify-between text-left gap-2 text-sm dense:text-xs font-medium text-ink/85 transition-colors hover:border-ink/40"
         >
           <span>
-            To verify
-            <span className="block text-xs md:text-[11px] font-normal leading-snug text-white/75">{TO_VERIFY_HELP}</span>
+            {t("To verify")}
+            <span className="block text-xs dense:text-[11px] font-normal leading-snug text-ink/75">{t(TO_VERIFY_HELP)}</span>
           </span>
-          <span className="font-mono text-[11px] text-white/75">{unprovenIds.length}</span>
+          <Count n={unprovenIds.length} />
         </button>
       )}
+      {!loading && feedback}
+      {!loading && <McpConnect isPublic={publicOnly(model.payload)} />}
+      {!loading && <RepoLinks />}
     </>
   );
 }
 
 /** What the row is about here, under its name */
 function Note({ children }: { children: ReactNode }) {
-  return <span className="block pl-8 mt-0.5 text-xs md:text-[11px] leading-snug text-white/85">{children}</span>;
+  return <span className="block pl-8 mt-0.5 text-xs dense:text-[11px] leading-snug text-ink/85">{children}</span>;
 }
 
 function Placeholder() {

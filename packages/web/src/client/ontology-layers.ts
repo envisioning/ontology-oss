@@ -1,16 +1,13 @@
+import { latestMeasures, measureTitle } from "./measures";
 import { LAYER, NEUTRAL, PAST, subLayerColor } from "./palette";
 import { type DrawnNode, isDormantClient } from "./atlas-data";
 import type { LayerCard, OntologyLayerDef } from "./LayersView";
+import { numberText, t as say, tn } from "./i18n";
 import { licenseTimeBadge, licensesOf, soldInDate } from "./commercial";
 import { formatMoney, horizonOf } from "./node-facts";
 import type { OrgGraphPayload } from "./payload";
 import type { NodeRollup } from "./rollups";
 import { sentenceCase, withoutTag } from "./search-index";
-
-/** The log is append-only, so the last row per metric is the current one. */
-export const latestMeasures = (payload: OrgGraphPayload | null) => [
-  ...new Map((payload?.measures ?? []).map((m) => [m.metric, m])).values(),
-];
 
 /** Money first, then the next renewal. */
 function compactBadge(payload: OrgGraphPayload | null, node: DrawnNode): string | undefined {
@@ -47,7 +44,7 @@ export function buildLayers(
   for (const [nid, list] of sigsByNode) {
     list.sort((a, b) => b.date.localeCompare(a.date));
     const latest = list[0]!;
-    const prefix = list.length > 1 ? `${list.length} signals` : "Signal";
+    const prefix = list.length > 1 ? tn(list.length, "{n} signal", "{n} signals") : say("Signal");
     const date = latest.date ? ` (${latest.date})` : "";
     signalPulseByNode.set(nid, `${prefix} · ${latest.title}${date}`);
   }
@@ -70,8 +67,8 @@ export function buildLayers(
     ...(payload?.challenges ?? []).map((c): LayerCard => ({
       id: c.id,
       title: c.title,
-      subtitle: `challenge · ${c.priority} · ${c.status}`,
-      shelf: "Challenges",
+      subtitle: `${c.kind ?? "challenge"} · ${c.priority} · ${c.status}`,
+      shelf: c.kind === "goal" ? "Goals" : "Challenges",
       color: LAYER.intent,
     })),
     ...(payload?.competency_questions ?? []).map((cq): LayerCard => ({
@@ -85,10 +82,10 @@ export function buildLayers(
       const isBlank = m.value === null || m.status === "needs_baseline";
       return {
         id: `measure:${m.metric}`,
-        title: m.label,
-        subtitle: isBlank ? "no value yet" : "kpi",
+        title: measureTitle(m),
+        subtitle: isBlank ? "no value yet" : "KPI",
         shelf: isBlank ? "KPIs Without a Value" : "KPIs",
-        badge: isBlank ? "No value yet" : `${m.value} ${m.unit}`,
+        badge: isBlank ? say("No value yet") : `${numberText(m.value ?? 0)} ${m.unit}`,
         color: LAYER.intent,
         isBlankMeasure: isBlank,
       };
@@ -135,7 +132,7 @@ export function buildLayers(
     ...byGroup(["player"]).map((n): LayerCard => ({ ...toNodeCard(n), shelf: "Competitors & Players" })),
     ...(payload?.technologies ?? []).map((t): LayerCard => {
       const trl = typeof t.metric1 === "number" ? `TRL ${t.metric1}` : null;
-      const posture = t.posture ? sentenceCase(t.posture) : null;
+      const posture = t.posture ? say(sentenceCase(t.posture)) : null;
       const techBadge = [trl, posture].filter(Boolean).join(" · ") || undefined;
       return {
         id: t.tech_id,
@@ -151,7 +148,7 @@ export function buildLayers(
       title: t.title,
       subtitle: "theme",
       summary: t.subtitle,
-      badge: `${t.signal_ids.length} signals`,
+      badge: tn(t.signal_ids.length, "{n} signal", "{n} signals"),
       shelf: "Themes",
       color: LAYER.ecosystem,
     })),
@@ -177,6 +174,7 @@ export function buildLayers(
     ...byGroup(["context"]).map((n): LayerCard => ({ ...toNodeCard(n), shelf: "Macro Context" })),
   ];
 
+  /** The shelf of a card stays English: it is a key in the code and the URL. `shelves.ts` names it. @words */
   const layers: OntologyLayerDef[] = [
     {
       id: "intent",
@@ -192,7 +190,7 @@ export function buildLayers(
       title: "Human & Governance",
       question: "The 'Who' (Team, Roles & Governance)",
       accent: LAYER.human,
-      cards: byGroup(["team_and_areas"]).map(toNodeCard),
+      cards: byGroup(["team_and_areas"]).map((n): LayerCard => ({ ...toNodeCard(n), shelf: n.raw.shelf })),
     },
     {
       id: "capabilities",
@@ -235,6 +233,8 @@ export function buildLayers(
     .map((layer, idx) => ({
       ...layer,
       index: idx + 1,
+      title: say(layer.title),
+      question: say(layer.question),
       cards: layer.cards.map((card) => {
         if (card.color === PAST || card.color === NEUTRAL) return card;
         const shelfKey = card.shelf ?? ((card.subtitle ?? "").split("·")[0]?.trim() || "items");

@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import readline from "node:readline";
 import {
+  type DocLinkRole,
   type EdgeImpactsArtifact,
   MeasureSchema,
   ProposalItemSchema,
@@ -10,8 +11,10 @@ import {
   computeScenarioSpread,
   createSampleRegistry,
   getMapNode,
+  getNodeDocs,
   getOntologySchema,
   loadCompanyMap,
+  loadDocLinks,
   loadOrgRepo,
   loadTechRegistry,
   rankBottlenecks,
@@ -117,6 +120,7 @@ const TOOLS = [
         org_id: { type: "string" },
         metric: { type: "string" },
         label: { type: "string" },
+        group: { type: "string", description: "Heading of the comparison this number belongs to" },
         value: { type: ["number", "null"] },
         status: { type: "string", enum: ["actual", "needs_baseline", "ok"] },
         unit: { type: "string" },
@@ -205,7 +209,7 @@ const TOOLS = [
       type: "object",
       properties: {
         org_id: { type: "string" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
       },
       required: ["org_id"],
       additionalProperties: false,
@@ -221,7 +225,7 @@ const TOOLS = [
       properties: {
         org_id: { type: "string" },
         node_id: { type: "string" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
       },
       required: ["org_id", "node_id"],
       additionalProperties: false,
@@ -243,7 +247,7 @@ const TOOLS = [
         min_weight: { type: "number" },
         include_part_of: { type: "boolean" },
         filter_class: { type: "string" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
       },
       required: ["org_id", "start_id"],
       additionalProperties: false,
@@ -264,7 +268,7 @@ const TOOLS = [
         direction: { type: "string", enum: ["in", "out", "both"] },
         min_weight: { type: "number" },
         limit: { type: "number" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
       },
       required: ["org_id"],
       additionalProperties: false,
@@ -279,7 +283,7 @@ const TOOLS = [
       type: "object",
       properties: {
         org_id: { type: "string" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
         certification_queue_limit: { type: "number" },
       },
       required: ["org_id"],
@@ -297,9 +301,25 @@ const TOOLS = [
         org_id: { type: "string" },
         artifact: { type: "object" },
         include_proposed: { type: "boolean" },
-        layer: { type: "string", enum: ["public", "internal"] },
+        layer: { type: "string", enum: ["public", "client", "internal"] },
       },
       required: ["org_id", "artifact"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "get_node_docs",
+    description:
+      "Return linked Starlings documents (governing /house rules, evidence docs, briefs) from doc-links.json for an org, optionally filtered by node_id and/or role.",
+    annotations: { readOnlyHint: true },
+    inputSchema: {
+      type: "object",
+      properties: {
+        org_id: { type: "string", description: "Org slug (e.g. envisioning)" },
+        node_id: { type: "string", description: "Optional company-map node id to filter by" },
+        role: { type: "string", enum: ["rule", "evidence", "brief"], description: "Optional link role filter" },
+      },
+      required: ["org_id"],
       additionalProperties: false,
     },
   },
@@ -345,15 +365,36 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
       ? ((JSON.parse(fs.readFileSync(cmPath, "utf8")) as { nodes?: unknown[] }).nodes?.length ?? 0)
       : 0;
     const measuresRes = handleToolCall("get_measures", { org_id: orgId });
+    const docLinks = loadDocLinks(repoDir);
     return {
       org: snap.org,
       company_map_nodes: companyMapCount,
+      doc_links_count: docLinks.length,
+      doc_links: docLinks,
       challenges: snap.challenges,
       technologies: snap.technologies.map((t) => ({
         ...t,
         canonical_title: registry.technologies.get(t.tech_id)?.title ?? t.tech_id,
       })),
       measures: measuresRes,
+    };
+  }
+
+  if (name === "get_node_docs") {
+    const orgId = String(args.org_id ?? "");
+    const repoDir = resolveOrgRepoDir(HOME_DIR, orgId);
+    const nodeId = typeof args.node_id === "string" ? args.node_id : undefined;
+    const role =
+      args.role === "rule" || args.role === "evidence" || args.role === "brief"
+        ? (args.role as DocLinkRole)
+        : undefined;
+    const docs = getNodeDocs(repoDir, { nodeId, role });
+    return {
+      org_id: orgId,
+      node_id: nodeId ?? null,
+      role: role ?? null,
+      count: docs.length,
+      docs,
     };
   }
 
@@ -458,6 +499,7 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
     const entry = MeasureSchema.parse({
       metric: String(args.metric ?? ""),
       label: String(args.label ?? args.metric ?? ""),
+      group: typeof args.group === "string" ? args.group : undefined,
       value: rawValue,
       status: typeof args.status === "string" ? args.status : defaultStatus,
       unit: typeof args.unit === "string" ? args.unit : "",
@@ -563,19 +605,19 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
 
   if (name === "get_ontology_schema") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     return getOntologySchema(repoDir, { layer });
   }
 
   if (name === "get_map_node") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     return getMapNode(repoDir, String(args.node_id ?? ""), { layer });
   }
 
   if (name === "traverse_company_map") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     return traverseCompanyMap(repoDir, {
       startId: String(args.start_id ?? ""),
       linkTypes: Array.isArray(args.link_types) ? args.link_types.map(String) : undefined,
@@ -593,7 +635,7 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
 
   if (name === "rank_bottlenecks") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     return rankBottlenecks(repoDir, {
       class: typeof args.class === "string" ? args.class : undefined,
       type: typeof args.type === "string" ? args.type : undefined,
@@ -610,7 +652,7 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
 
   if (name === "audit_org_ontology") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     return auditCompanyMap(repoDir, {
       layer,
       certificationQueueLimit:
@@ -622,7 +664,7 @@ function handleToolCall(name: string, args: Record<string, unknown>): unknown {
 
   if (name === "evaluate_edge_impacts") {
     const repoDir = resolveOrgRepoDir(HOME_DIR, String(args.org_id ?? ""));
-    const layer = args.layer === "public" || args.layer === "internal" ? args.layer : undefined;
+    const layer = args.layer === "public" || args.layer === "client" || args.layer === "internal" ? args.layer : undefined;
     const map = loadCompanyMap(repoDir, { layer });
     if (!map) return { error: "company-map.json not found for this org" };
     const snap = loadOrgRepo(repoDir);

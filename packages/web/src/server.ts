@@ -3,18 +3,29 @@ import http from "node:http";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
+  briefPages,
+  renderViewPages,
   loadOrgRepo,
   resolveHomeDir,
   resolveOrgRepoDir,
   resolveOrgsDir,
   triageProposalItem,
 } from "@signals-ontology/core";
+import { acceptedCopy } from "./accepted-copy.js";
 import { buildOrgGraphPayload as buildOrgGraphPayloadForHome } from "./graph-payload.js";
+import { buildSignalsOverview, renderSignalsPage } from "./signals-overview.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.resolve(__dirname, "..", "public");
 const PORT = Number(process.env.PORT ?? 4310);
 const HOME_DIR = resolveHomeDir(process.env.SIGNALS_HOME);
+
+/** The public maps are ours: their pages carry our offer, as in the build */
+const isOurs = (slug: string) => {
+  const config = path.resolve(__dirname, "../../../deploy/cloudflare/wrangler.jsonc");
+  const slugs = fs.existsSync(config) ? /"PUBLIC_SLUGS":\s*"([^"]*)"/.exec(fs.readFileSync(config, "utf8"))?.[1] : "";
+  return (slugs ?? "").split(",").includes(slug);
+};
 
 const MIME: Record<string, string> = {
   ".html": "text/html; charset=utf-8",
@@ -45,27 +56,34 @@ function listOrgs() {
     .readdirSync(orgsDir)
     .filter((name) => name.startsWith("org-") && fs.statSync(path.join(orgsDir, name)).isDirectory())
     .sort()
-    .map((dirName) => {
+    .flatMap((dirName) => {
       const slug = dirName.replace(/^org-/, "");
       const repoDir = path.join(orgsDir, dirName);
-      const snap = loadOrgRepo(repoDir);
-      const pendingItems = snap.proposals
-        .filter((p) => p.status !== "completed")
-        .reduce((sum, p) => sum + p.items.filter((i) => i.triage.status === "pending").length, 0);
-      return {
-        slug,
-        name: snap.org?.name ?? slug,
-        url: snap.org?.url ?? "",
-        sector: snap.org?.sector ?? "unknown",
-        sensitivity_policy: snap.org?.sensitivity_policy ?? "internal_allowed",
-        counts: {
-          challenges: snap.challenges.length,
-          technologies: snap.technologies.length,
-          signals: snap.signals.length,
-          implications: snap.implications.length,
-          pending_triage: pendingItems,
-        },
-      };
+      try {
+        const snap = loadOrgRepo(repoDir);
+        const pendingItems = snap.proposals
+          .filter((p) => p.status !== "completed")
+          .reduce((sum, p) => sum + p.items.filter((i) => i.triage.status === "pending").length, 0);
+        return [
+          {
+            slug,
+            name: snap.org?.name ?? slug,
+            url: snap.org?.url ?? "",
+            sector: snap.org?.sector ?? "unknown",
+            sensitivity_policy: snap.org?.sensitivity_policy ?? "internal_allowed",
+            counts: {
+              challenges: snap.challenges.length,
+              technologies: snap.technologies.length,
+              signals: snap.signals.length,
+              implications: snap.implications.length,
+              pending_triage: pendingItems,
+            },
+          },
+        ];
+      } catch (err) {
+        console.warn(`Skipping ${dirName} in listOrgs:`, err instanceof Error ? err.message : String(err));
+        return [];
+      }
     });
 }
 
@@ -80,6 +98,16 @@ const server = http.createServer(async (req, res) => {
 
     if (req.method === "GET" && pathname === "/api/orgs") {
       return sendJson(res, 200, { home_dir: HOME_DIR, orgs: listOrgs() });
+    }
+
+    if (req.method === "GET" && pathname === "/api/signals-overview") {
+      return sendJson(res, 200, buildSignalsOverview(HOME_DIR));
+    }
+
+    if (req.method === "GET" && /^\/signals(?:\/[a-z0-9_-]+(?:\/[a-z0-9_-]+)?)?\/?$/i.test(pathname)) {
+      res.writeHead(200, { "content-type": MIME[".html"] });
+      res.end(renderSignalsPage());
+      return;
     }
 
     const orgMatch = pathname.match(/^\/api\/orgs\/([a-z0-9-]+)$/);
@@ -116,6 +144,7 @@ const server = http.createServer(async (req, res) => {
       const entry = {
         metric: String(body.metric ?? "custom"),
         label: String(body.label ?? body.metric ?? "Metric"),
+        group: typeof body.group === "string" ? body.group : undefined,
         value: body.value === null ? null : Number(body.value ?? 0),
         status: body.value === null ? "needs_baseline" : "actual",
         unit: String(body.unit ?? ""),
@@ -126,6 +155,40 @@ const server = http.createServer(async (req, res) => {
       };
       fs.appendFileSync(path.join(repoDir, "measures.jsonl"), `${JSON.stringify(entry)}\n`, "utf8");
       return sendJson(res, 200, { ok: true, entry, graph: buildOrgGraphPayload(slug) });
+    }
+
+    // A brief at its permalink, as on the published map
+    const briefMatch = pathname.match(/^\/([a-z0-9-]+)\/(briefs(?:\/[a-z0-9-]+){0,2})\/?$/);
+    if (req.method === "GET" && briefMatch?.[1] && briefMatch[2]) {
+      const payload = buildOrgGraphPayload(briefMatch[1]);
+      const page = payload && briefPages(payload, `/${briefMatch[1]}/`).get(briefMatch[2]);
+      res.writeHead(page ? 200 : 404, { "content-type": MIME[".html"] });
+      res.end(page || "Not found");
+      return;
+    }
+
+    // A view at its address. A draft shows what it will be once the items it waits for are accepted.
+    const viewMatch = pathname.match(/^\/([a-z0-9-]+)\/views\/([a-z0-9-]+)(?:\/([a-z0-9-]+))?\/?$/);
+    if (req.method === "GET" && viewMatch?.[1] && viewMatch[2]) {
+      const [, slug, name, page = ""] = viewMatch;
+      const pageIn = (home: string) => {
+        const payload = buildOrgGraphPayloadForHome(home, slug!);
+        return { payload, view: payload?.views.find((v) => v.name === name) };
+      };
+      let { payload, view } = pageIn(HOME_DIR);
+      if (view?.draft) {
+        const copy = acceptedCopy(HOME_DIR, slug!, path.join(HOME_DIR, "registry"));
+        try {
+          ({ payload, view } = pageIn(copy.home));
+        } finally {
+          fs.rmSync(copy.home, { recursive: true, force: true });
+        }
+      }
+      const root = `/${slug}/views/${name}`;
+      const html = view && renderViewPages(view, { mark: payload?.logo ?? payload?.symbol, symbol: payload?.symbol, root, map: `/${slug}`, ours: isOurs(slug!) }).get(page);
+      res.writeHead(html ? 200 : 404, { "content-type": MIME[".html"] });
+      res.end(html || "Not found");
+      return;
     }
 
     // Static files & SPA path-routing fallback (/northport, /northport/radial, /northport/node/...)

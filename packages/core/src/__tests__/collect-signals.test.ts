@@ -17,6 +17,9 @@ test("feed items: RSS with CDATA, Atom links, undated items left out", () => {
   ]);
   const atom = `<entry><title>T</title><link rel="self" href="https://a.example/self"/><link rel="alternate" href="https://a.example/z"/><updated>2026-07-28T16:47:49Z</updated></entry>`;
   assert.equal(parseFeedItems(atom)[0]?.url, "https://a.example/z");
+  // RSS 1.0, as the Brazilian government sites publish it
+  const rdf = `<item rdf:about="https://a.example/r"><title>R</title><link>https://a.example/r</link><dc:date>2026-12-22T17:55:00Z</dc:date></item>`;
+  assert.equal(parseFeedItems(rdf)[0]?.date, "2026-12-22");
 });
 
 test("sitemap items: only matching pages with a date", () => {
@@ -44,6 +47,9 @@ test("the publication date comes from the page", () => {
   );
   assert.equal(publishedOn("<p>NEW YORK, Dec. 7, 2026</p>"), "2026-12-07");
   assert.equal(publishedOn("<p>10 December 2026</p>"), "2026-12-10");
+  assert.equal(publishedOn('<html lang="pt-br"><p>20/09/2026 14:35</p>'), "2026-09-20");
+  assert.equal(publishedOn("<p>Publicado em 20/03/2026 às 11:30</p>"), "2026-03-20");
+  assert.equal(publishedOn('<html lang="en-US"><p>03/04/2026 14:35</p>'), null);
   assert.equal(publishedOn("<p>No date</p>"), null);
 });
 

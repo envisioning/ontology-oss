@@ -1,7 +1,9 @@
 import type { License, Offer } from "./commercial";
 import { isInDate, licenseIsFor, offerIsFor, offeringOf, same } from "./commercial";
+import { numberText, t, tn } from "./i18n";
 import { formatMoney } from "./node-facts";
 import type { OrgGraphPayload } from "./payload";
+import { type Point, seriesOf } from "./series";
 
 type Live = NonNullable<OrgGraphPayload["starlings_live"]>;
 export type Lead = NonNullable<Live["leads"]>[number];
@@ -9,6 +11,7 @@ export type Lead = NonNullable<Live["leads"]>[number];
 /** A licence that ends within this many days needs a renewal now. */
 export const SOON_DAYS = 90;
 const RUNWAY = "cash_runway_months";
+const MRR = "signals_mrr_eur";
 
 /** One record on the Overview: what it is, why it is here and where to act on it */
 export interface BusinessRow {
@@ -49,6 +52,8 @@ export interface Stat {
   parts?: OfferingPart[];
   /** Set when the number is an item of the map itself */
   itemId?: string;
+  /** The same number in time, the last one is `value` */
+  series?: Point[];
   /** The number itself is a warning */
   stuck?: boolean;
 }
@@ -63,6 +68,8 @@ export interface Stage {
 
 export interface Business {
   asOf: string;
+  /** When the records were read, 24-hour local time */
+  at: string;
   stats: Stat[];
   needs: BusinessRow[];
   /** The pipeline by name: "Signals pipeline" */
@@ -72,11 +79,11 @@ export interface Business {
 
 const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86_400_000;
 
-/** "€101.2k", or "€7.5k + CHF 33.3k" when the records are in more than one currency */
+/** "€101,200", or "€7,500 + CHF 33,300" when the records are in more than one currency */
 function sumOf(records: Array<{ amount?: number | null; currency?: string }>): string {
   const sums = new Map<string, number>();
   for (const r of records) sums.set(r.currency ?? "EUR", (sums.get(r.currency ?? "EUR") ?? 0) + (r.amount ?? 0));
-  return [...sums].map(([c, n]) => formatMoney(n, c)).filter(Boolean).join(" + ") || "None";
+  return [...sums].map(([c, n]) => formatMoney(n, c)).filter(Boolean).join(" + ") || t("None");
 }
 
 /** The licence that takes over when this one ends */
@@ -94,12 +101,16 @@ export const renewalOf = (l: License, all: License[]) =>
 /** Why a lead is stuck, in words, or null when it moves. Starlings decides it (`leadStuck` there), never this app. */
 export function stuckBecause(lead: Lead): string | null {
   const has = (reason: string) => lead.stuck?.includes(reason);
-  const missing = [has("no_owner") && "owner", has("no_next_step") && "next step"].filter(Boolean);
+  const missing = has("no_owner")
+    ? t(has("no_next_step") ? "No owner and no next step" : "No owner")
+    : has("no_next_step") && t("No next step");
   return (
     [
-      has("overdue") && `Overdue since ${lead.next_step_due}`,
-      has("no_activity") && `${lead.last_activity ? `Nothing since ${lead.last_activity}` : "No activity"}, and no date for the next step`,
-      missing.length > 0 && `No ${missing.join(" and no ")}`,
+      has("overdue") && t("Overdue since {date}", { date: lead.next_step_due ?? "" }),
+      has("no_activity") && (lead.last_activity
+          ? t("Nothing since {date}, and no date for the next step", { date: lead.last_activity })
+          : t("No activity, and no date for the next step")),
+      missing,
     ]
       .filter(Boolean)
       .join(". ") || null
@@ -130,7 +141,13 @@ export function businessOf(payload: OrgGraphPayload | null, nodeFor: (match: (n:
       title: l.client_name,
       item: nodeFor((n) => licenseIsFor(l, n)),
       amount: formatMoney(l.amount, l.currency),
-      reason: isOver ? `Ended ${l.ends_at}` : next ? `Renewed until ${next.ends_at}` : l.ends_at ? `Ends ${l.ends_at}` : "No end date",
+      reason: isOver
+        ? t("Ended {date}", { date: l.ends_at ?? "" })
+        : next
+          ? t("Renewed until {date}", { date: next.ends_at ?? "" })
+          : l.ends_at
+            ? t("Ends {date}", { date: l.ends_at })
+            : t("No end date"),
       warn: isOver || ending.includes(l),
       offering: l.offering?.title,
       note: isOver || ending.includes(l) ? l.note : null,
@@ -153,8 +170,8 @@ export function businessOf(payload: OrgGraphPayload | null, nodeFor: (match: (n:
     item: nodeFor((n) => offerIsFor(o, n)),
     amount: formatMoney(o.total, o.currency),
     reason: [
-      isOut(o) ? "Offer out, no answer yet" : "Offer not sent",
-      o.valid_until && `valid until ${o.valid_until.slice(0, 10)}`,
+      t(isOut(o) ? "Offer out, no answer yet" : "Offer not sent"),
+      o.valid_until && t("valid until {date}", { date: o.valid_until.slice(0, 10) }),
     ].filter(Boolean).join(", "),
     warn: !isOut(o),
     note: o.subject_title ? o.title : null,
@@ -165,12 +182,12 @@ export function businessOf(payload: OrgGraphPayload | null, nodeFor: (match: (n:
   const open = leads.filter((l) => l.category === "open");
   const leadRow = (l: Lead): BusinessRow => {
     const stuck = l.category === "open" ? stuckBecause(l) : null;
-    const next = l.next_step ? `Next: ${l.next_step}` : null;
+    const next = l.next_step ? t("Next: {step}", { step: l.next_step }) : null;
     return {
       key: `lead:${l.id}`,
       title: l.client_name || l.title,
       item: nodeFor((n) => same(l.client_name, n.title)),
-      reason: stuck ?? (next || "Signed"),
+      reason: stuck ?? (next || t("Signed")),
       then: stuck ? next : null,
       warn: Boolean(stuck),
       stuck: Boolean(stuck),
@@ -203,22 +220,33 @@ export function businessOf(payload: OrgGraphPayload | null, nodeFor: (match: (n:
   ];
 
   const runway = [...(payload.measures ?? [])].reverse().find((m) => m.metric === RUNWAY && m.value !== null);
+  const mrr = seriesOf(payload, MRR);
   const stats: Stat[] = [
+    ...(mrr.length > 0
+      ? [{
+          key: "mrr",
+          label: t("Signals per month"),
+          value: formatMoney(mrr[mrr.length - 1]!.value) ?? "€0",
+          rows: [],
+          itemId: `measure:${MRR}`,
+          series: mrr,
+        }]
+      : []),
     ...(runway
       ? [{
           key: "runway",
-          label: "Cash runway",
-          value: `${runway.value} ${runway.unit}`,
+          label: t("Cash runway"),
+          value: `${numberText(runway.value ?? 0)} ${runway.unit}`,
           rows: [],
           itemId: `measure:${RUNWAY}`,
         }]
       : []),
-    licenceStat("signed", "Signed per year, in date", inDate),
-    licenceStat("ended", "Ended, not renewed", ended),
-    licenceStat("ending", `Ends within ${SOON_DAYS} days`, ending),
-    { key: "out", label: "Offers out", value: sumOf(out.map((o) => ({ amount: o.total, currency: o.currency }))), rows: out.map(offerRow) },
+    licenceStat("signed", t("Signed per year, in date"), inDate),
+    licenceStat("ended", t("Ended, not renewed"), ended),
+    licenceStat("ending", t("Ends within {n} days", { n: SOON_DAYS }), ending),
+    { key: "out", label: t("Offers out"), value: sumOf(out.map((o) => ({ amount: o.total, currency: o.currency }))), rows: out.map(offerRow) },
     ...(live.leads
-      ? [{ key: "stuck", label: "Leads that are stuck", value: `${stuck.length} of ${open.length}`, rows: stuck.map(leadRow), stuck: stuck.length > 0 }]
+      ? [{ key: "stuck", label: t("Leads that are stuck"), value: t("{n} of {all}", { n: stuck.length, all: open.length }), rows: stuck.map(leadRow), stuck: stuck.length > 0 }]
       : []),
   ];
 
@@ -231,11 +259,13 @@ export function businessOf(payload: OrgGraphPayload | null, nodeFor: (match: (n:
   const won = inDate.filter((l) => l.offering && l.offering.id === live.funnel?.offering?.id);
   if (stages.length > 0 && won.length > 0) {
     stages.push({
-      label: "Client",
+      label: t("Client"),
       unit: "licence",
       rows: [...won].sort(byMoney).map((l) => ({ ...licenseRow(l), offering: undefined })),
       total: sumOf(won),
     });
   }
-  return { asOf: today, stats, needs, pipeline: `${live.funnel?.pipeline_label ?? ""} pipeline`.trim().replace(/^p/, "P"), stages };
+  const read = new Date(live.synced_at);
+  const at = `${String(read.getHours()).padStart(2, "0")}:${String(read.getMinutes()).padStart(2, "0")}`;
+  return { asOf: today, at, stats, needs, pipeline: live.funnel?.pipeline_label ? t("{name} pipeline", { name: live.funnel.pipeline_label }) : t("Pipeline"), stages };
 }

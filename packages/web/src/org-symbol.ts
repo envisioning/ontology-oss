@@ -3,9 +3,12 @@ import path from "node:path";
 
 const MAX_BYTES = 32_000;
 
-/** The org's own symbol, `symbol.svg` in its repo. It stays there: no logo belongs in this engine. */
-export function loadSymbol(repoDir: string): string | undefined {
-  const file = path.join(repoDir, "symbol.svg");
+/**
+ * The org's own marks in its repo: `symbol.svg` (about square, for the header and the tab) and
+ * `logo.svg` (the full logo, for the welcome). They stay there: no logo belongs in this engine.
+ */
+export function loadSymbol(repoDir: string, name: "symbol" | "logo" = "symbol"): string | undefined {
+  const file = path.join(repoDir, `${name}.svg`);
   if (!fs.existsSync(file)) return undefined;
   const svg = fs.readFileSync(file, "utf8").trim();
   const root = /^<svg\s[^>]*>/.exec(svg)?.[0];

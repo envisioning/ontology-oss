@@ -88,7 +88,7 @@ Allowed Envisioning Canonical Technologies (use ONLY these tech_id values):
 ${techCatalogSummary}
 ${rejectionsBlock}
 Return JSON with keys:
-- organization: { id: "org:${orgSlug}", name, url, locale, sector, summary, inferred_assumptions: [{ id, statement, confidence, status: "unverified", evidence_urls }], sensitivity_policy: "${sensitivityPolicy}", updated_at }
+- organization: { id: "org:${orgSlug}", name, url, locale, sector, summary (1-2 short sentences on what the organization is, still true in some years: no year, figure or event), latest_read: { sentences: [{ text (one sentence on what moves it now), signal_ids (the signals below that say so, at least one) }] (2-4), as_of: "${new Date().toISOString().slice(0, 10)}" }, inferred_assumptions: [{ id, statement, confidence, status: "unverified", evidence_urls }], sensitivity_policy: "${sensitivityPolicy}", updated_at }
 - challenges: array of 1-5 { id: "chg-001", title, scope: "org-wide"|"unit", description, priority, status: "hypothesis", origin: "outside_in", human_override: null }
 - technologies: array of 2-8 { tech_id, relevance: "high"|"medium"|"watch", discovery_hop: "direct"|"adjacent_2hop", org_context, status: "proposed", last_scanned_at }
 - signals: array of 1-5 { id: "sig-001", title, summary, observed_at, tech_ids: [...], sources: [{ url, title, excerpt?, reachability: "inconclusive", evidence_seen: true, verdict: "supports" }], grounding: "verified"|"pending", grounding_rationale, grounding_override: null }

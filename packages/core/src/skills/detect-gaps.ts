@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { loadDocLinks } from "../doc-links.js";
 import { loadOrgRepo } from "../repo.js";
 
 export interface GapFinding {
@@ -11,7 +12,8 @@ export interface GapFinding {
     | "pending_proposals"
     | "needs_baseline_measure"
     | "stale_measure"
-    | "stale_company_map";
+    | "stale_company_map"
+    | "unlinked_high_weight_node";
   severity: "high" | "medium" | "low";
   entity_id: string;
   message: string;
@@ -162,6 +164,30 @@ export function runDetectGapsSkill(repoDir: string, staleDays = 30): GapReport {
         entity_id: "company-map.json",
         message: `company-map.json is stale (> ${measureStaleDays} days old).`,
       });
+    }
+
+    // When doc-links.json is in use, surface high-weight (weight >= 5) active nodes with no linked docs
+    const docLinksPath = path.join(repoDir, "doc-links.json");
+    if (fs.existsSync(docLinksPath)) {
+      const linkedNodeIds = new Set(loadDocLinks(repoDir).map((l) => l.node_id));
+      try {
+        const rawMap = JSON.parse(fs.readFileSync(companyMapPath, "utf8")) as {
+          nodes?: Array<{ id?: string; title?: string; weight?: number; status?: string }>;
+        };
+        for (const node of rawMap.nodes ?? []) {
+          if (!node.id || node.status === "retired") continue;
+          if (typeof node.weight === "number" && node.weight >= 5 && !linkedNodeIds.has(node.id)) {
+            gaps.push({
+              kind: "unlinked_high_weight_node",
+              severity: "low",
+              entity_id: node.id,
+              message: `High-weight node '${node.title ?? node.id}' (${node.id}, weight ${node.weight}) has no linked docs in doc-links.json.`,
+            });
+          }
+        }
+      } catch {
+        // Ignore malformed company-map.json here; validateOrgRepo reports it
+      }
     }
   }
 

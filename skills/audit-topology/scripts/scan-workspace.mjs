@@ -112,7 +112,7 @@ function scanWorkspace(workspaceDir) {
     flags.push({
       invariant: "service-role-blast-radius",
       severity: "high",
-      summary: `SUPABASE_SERVICE_ROLE_KEY referenced across ${supabase.repo_count} repos (${supabase.repos.join(", ")}). Restrict to server-side BFF/worker repos.`,
+      summary: `SUPABASE_SERVICE_ROLE_KEY referenced across ${supabase.repo_count} repos (${supabase.repos.join(", ")}). Restrict to server-side code.`,
     });
   }
   const directLlm = vendorList.filter((v) =>

@@ -1,6 +1,9 @@
-import { LAYER, NEUTRAL } from "./palette";
+import { latestMeasures, measureTitle } from "./measures";
+import { INK, LAYER, NEUTRAL } from "./palette";
+import { numberText, t as say } from "./i18n";
 import type { OrgGraphPayload } from "./payload";
 import type { OntologyLayerDef } from "./LayersView";
+import { shelfNameOf } from "./shelves";
 
 /**
  * Search over one org's whole ontology: what the graph draws, plus what it hides
@@ -18,7 +21,7 @@ export interface SearchDoc {
   id: string;
   target: SearchTarget;
   title: string;
-  /** What it is: "Service", "Signal", "Process step" */
+  /** What it is, in English, as code compares it: "Service", "Signal", "Process step" */
   type: string;
   /** Where it sits: layer, then parent */
   crumb: string;
@@ -37,8 +40,6 @@ export interface SearchHit {
   /** Text around the match, when the match is not in the title */
   snippet?: string;
 }
-
-const SIGNALS_FACET = "Signals";
 
 const LAYER_BY_CLASS: Record<string, string> = {
   offering: "capabilities",
@@ -59,7 +60,7 @@ export const sentenceCase = (s: string) => {
 /** Some implications start with a machine tag such as "[ADD:increase]". */
 export const withoutTag = (s: string) => s.replace(/^\[[^\]]*\]\s*/, "");
 
-/** Lowercase without accents, so "arvore" finds "Árvore". */
+/** Lowercase without accents, so "sao paulo" finds "São Paulo". */
 export function fold(s: string): string {
   return s
     .normalize("NFD")
@@ -76,6 +77,7 @@ export function buildSearchDocs(
 ): SearchDoc[] {
   if (!payload) return [];
   const docs: SearchDoc[] = [];
+  const signalsFacet = say("Signals");
   const layerById = new Map(layers.map((l) => [l.id, l]));
   const cardById = new Map(layers.flatMap((l) => l.cards.map((c) => [c.id, { card: c, layer: l }])));
   const nodes = payload.company_map?.nodes ?? [];
@@ -140,10 +142,11 @@ export function buildSearchDocs(
       crumb: [layerTitle, parent].filter(Boolean).join(" › "),
       facet: layerTitle || null,
       color: placed?.card.color ?? layer?.accent ?? NEUTRAL,
-      badge: archived ? "Archived" : placed?.card.badge,
+      badge: archived ? say("Archived") : placed?.card.badge,
       body: [archived ? "" : n.summary, extra.description].filter(Boolean).join(" "),
       keywords: [
         placed?.card.shelf ?? "",
+        placed ? shelfNameOf(placed.card) : "",
         n.class ?? "",
         n.responsible_name ?? "",
         ...people,
@@ -162,11 +165,11 @@ export function buildSearchDocs(
       id: c.id,
       target: { kind: "node", slug: c.id },
       title: c.title,
-      type: "Challenge",
+      type: c.kind === "goal" ? "Goal" : "Challenge",
       crumb: intent?.title ?? "",
       facet: intent?.title ?? null,
       color: LAYER.intent,
-      badge: sentenceCase(c.priority),
+      badge: say(sentenceCase(c.priority)),
       body: c.description,
       keywords: c.status,
       boost: 4,
@@ -186,18 +189,16 @@ export function buildSearchDocs(
       boost: 0,
     });
   }
-  // The log is append-only, so the last row per metric is the current one.
-  const latest = new Map((payload.measures ?? []).map((m) => [m.metric, m]));
-  for (const m of latest.values()) {
+  for (const m of latestMeasures(payload)) {
     docs.push({
       id: `measure:${m.metric}`,
       target: { kind: "node", slug: `measure:${m.metric}` },
-      title: m.label,
+      title: measureTitle(m),
       type: "KPI",
       crumb: intent?.title ?? "",
       facet: intent?.title ?? null,
       color: LAYER.intent,
-      badge: m.value === null ? "No value yet" : `${m.value} ${m.unit}`,
+      badge: m.value === null ? say("No value yet") : `${numberText(m.value ?? 0)} ${m.unit}`,
       body: m.note ?? "",
       keywords: `measure metric key performance indicator ${titleOf(m.node_id ?? "")}`,
       boost: 2,
@@ -205,7 +206,7 @@ export function buildSearchDocs(
   }
   for (const t of payload.technologies) {
     const trl = typeof t.metric1 === "number" ? `TRL ${t.metric1}` : null;
-    const posture = t.posture ? sentenceCase(t.posture) : null;
+    const posture = t.posture ? say(sentenceCase(t.posture)) : null;
     const overlapTitles = (t.overlaps ?? []).map((o) => titleOf(o.node_id)).filter(Boolean);
     docs.push({
       id: t.tech_id,
@@ -234,12 +235,27 @@ export function buildSearchDocs(
       target: { kind: "node", slug: s.id },
       title: s.title,
       type: "Signal",
-      crumb: [SIGNALS_FACET, s.pocket ? sentenceCase(s.pocket) : ""].filter(Boolean).join(" › "),
-      facet: SIGNALS_FACET,
+      crumb: [signalsFacet, s.pocket ? say(sentenceCase(s.pocket)) : ""].filter(Boolean).join(" › "),
+      facet: signalsFacet,
       color: NEUTRAL,
       badge: s.observed_at?.slice(0, 10),
       body: s.summary,
       keywords: `${targets(s.target_node_ids)} ${(s.sources ?? []).map((x) => x.title ?? "").join(" ")}`,
+      boost: 2,
+    });
+  }
+  for (const u of payload.upcoming ?? []) {
+    docs.push({
+      id: u.id,
+      target: { kind: "node", slug: u.id },
+      title: u.title,
+      type: "Upcoming",
+      crumb: [signalsFacet, say("Coming up")].join(" › "),
+      facet: signalsFacet,
+      color: NEUTRAL,
+      badge: u.date,
+      body: u.why,
+      keywords: `coming up event ahead ${targets(u.target_node_ids)} ${(u.sources ?? []).map((x) => x.title ?? "").join(" ")}`,
       boost: 2,
     });
   }
@@ -266,10 +282,25 @@ export function buildSearchDocs(
       crumb: market?.title ?? "",
       facet: market?.title ?? null,
       color: LAYER.ecosystem,
-      badge: sentenceCase(i.direction),
+      badge: say(sentenceCase(i.direction)),
       body: "",
       keywords: targets(i.target_node_ids),
       boost: -2,
+    });
+  }
+  for (const b of payload.briefs ?? []) {
+    docs.push({
+      id: b.id,
+      target: { kind: "node", slug: b.id },
+      title: b.title,
+      type: "Brief",
+      crumb: [signalsFacet, say("Briefs")].join(" › "),
+      facet: signalsFacet,
+      color: NEUTRAL,
+      badge: b.date,
+      body: b.items.map((i) => `${i.title} ${i.what}`).join(" "),
+      keywords: `issue newsletter ${targets(b.audience_ids)}`,
+      boost: 3,
     });
   }
   for (const w of payload.watchlists ?? []) {
@@ -278,8 +309,8 @@ export function buildSearchDocs(
       target: { kind: "node", slug: `watchlist:${w.id}` },
       title: w.title,
       type: "Watchlist",
-      crumb: SIGNALS_FACET,
-      facet: SIGNALS_FACET,
+      crumb: signalsFacet,
+      facet: signalsFacet,
       color: NEUTRAL,
       body: w.mandate,
       keywords: targets(w.target_node_ids),
@@ -288,9 +319,9 @@ export function buildSearchDocs(
   }
 
   for (const [view, title] of [
-    ["layers", "Isometric"],
-    ["radial", "Radial"],
-    ["stack", "Stack"],
+    ["layers", say("Isometric")],
+    ["radial", say("Radial")],
+    ["stack", say("Stack")],
   ] as const) {
     docs.push({
       id: `view:${view}`,
@@ -299,7 +330,7 @@ export function buildSearchDocs(
       type: "View",
       crumb: "",
       facet: null,
-      color: "#ffffff",
+      color: INK,
       body: "",
       keywords: "switch",
       boost: 0,
@@ -358,7 +389,7 @@ export function indexDocs(docs: SearchDoc[]): IndexedDoc[] {
       titleWords,
       compact: titleWords.join(""),
       initials: titleWords.map((w) => w[0]).join(""),
-      metaWords: wordsOf(fold(`${doc.type} ${doc.crumb} ${doc.keywords}`)),
+      metaWords: wordsOf(fold(`${doc.type} ${say(doc.type)} ${doc.crumb} ${doc.keywords}`)),
       bodyWords: wordsOf(fold(doc.body)),
     };
   });

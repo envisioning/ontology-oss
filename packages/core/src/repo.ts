@@ -2,9 +2,16 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import YAML from "yaml";
+import { z } from "zod";
+import { auditHeadTrailer, recordAuditHeads } from "./audit-log.js";
 import {
   type AuditEntry,
   AuditEntrySchema,
+  type Brief,
+  BriefSchema,
+  type View,
+  type Sighting,
+  ViewSchema,
   type Challenge,
   ChallengeSchema,
   type CompetencyQuestionsFile,
@@ -21,16 +28,22 @@ import {
   SignalSchema,
   type Theme,
   ThemeSchema,
+  type Upcoming,
+  UpcomingSchema,
   type TechnologyRef,
   TechnologyRefSchema,
 } from "./schemas.js";
+import { loadSightings } from "./sightings.js";
 
 export const ORG_SUBDIRS = [
   "challenges",
   "technologies",
   "signals",
   "themes",
+  "upcoming",
   "implications",
+  "briefs",
+  "views",
   "proposals",
 ] as const;
 
@@ -104,14 +117,23 @@ export function commitRepoChanges(
   const status = runGit(repoDir, ["status", "--porcelain"]);
   if (!status) return null;
 
-  const trailerLines = Object.entries(trailers)
+  const trailerLines = Object.entries({ ...trailers, ...auditHeadTrailer(repoDir) })
     .filter(([, v]) => Boolean(v))
     .map(([k, v]) => `${k}: ${v}`);
   const fullMessage =
     trailerLines.length > 0 ? `${message}\n\n${trailerLines.join("\n")}` : message;
 
   runGit(repoDir, ["commit", "-m", fullMessage]);
+  recordAuditHeads(repoDir);
   return runGit(repoDir, ["rev-parse", "--short", "HEAD"]);
+}
+
+/** Commits the log alone, so a refusal is on record while the refused change stays out of the history */
+export function commitAuditLog(repoDir: string, message: string): void {
+  const trailers = Object.entries(auditHeadTrailer(repoDir)).map(([k, v]) => `${k}: ${v}`);
+  runGit(repoDir, ["add", "audit.jsonl"]);
+  runGit(repoDir, ["commit", "-m", `${message}\n\n${trailers.join("\n")}`, "--", "audit.jsonl"]);
+  recordAuditHeads(repoDir);
 }
 
 function readJsonFiles<T>(dir: string, parse: (raw: unknown) => T): T[] {
@@ -142,7 +164,11 @@ export interface OrgRepoSnapshot {
   technologies: TechnologyRef[];
   signals: Signal[];
   themes: Theme[];
+  upcoming: Upcoming[];
   implications: Implication[];
+  briefs: Brief[];
+  views: View[];
+  sightings: Sighting[];
   proposals: Proposal[];
   competencyQuestions: CompetencyQuestionsFile;
   rejections: RejectionEntry[];
@@ -168,9 +194,13 @@ export function loadOrgRepo(repoDir: string): OrgRepoSnapshot {
     ),
     signals: readJsonFiles(path.join(repoDir, "signals"), (r) => SignalSchema.parse(r)),
     themes: readJsonFiles(path.join(repoDir, "themes"), (r) => ThemeSchema.parse(r)),
+    upcoming: readJsonFiles(path.join(repoDir, "upcoming"), (r) => UpcomingSchema.parse(r)),
     implications: readJsonFiles(path.join(repoDir, "implications"), (r) =>
       ImplicationSchema.parse(r),
     ),
+    briefs: readJsonFiles(path.join(repoDir, "briefs"), (r) => BriefSchema.parse(r)),
+    sightings: loadSightings(repoDir),
+    views: readJsonFiles(path.join(repoDir, "views"), (r) => ViewSchema.parse(r)),
     proposals: readJsonFiles(path.join(repoDir, "proposals"), (r) => ProposalSchema.parse(r)),
     competencyQuestions,
     rejections: readJsonl(path.join(repoDir, "rejections.jsonl"), (r) =>
@@ -185,12 +215,19 @@ export function appendRejection(repoDir: string, entry: RejectionEntry): void {
   fs.appendFileSync(path.join(repoDir, "rejections.jsonl"), `${JSON.stringify(valid)}\n`, "utf8");
 }
 
-export function appendAudit(repoDir: string, entry: AuditEntry): void {
-  const valid = AuditEntrySchema.parse(entry);
-  fs.appendFileSync(path.join(repoDir, "audit.jsonl"), `${JSON.stringify(valid)}\n`, "utf8");
-}
-
 export function writeJsonFile(filePath: string, data: unknown): void {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
   fs.writeFileSync(filePath, `${JSON.stringify(data, null, 2)}\n`, "utf8");
+}
+
+/** What was judged before and when: page addresses, and signals that were asked what they change. */
+export function loadSeen(repoDir: string): Record<string, string> {
+  const file = path.join(repoDir, "signals-seen.json");
+  return fs.existsSync(file)
+    ? z.record(z.string()).parse(JSON.parse(fs.readFileSync(file, "utf8")))
+    : {};
+}
+
+export function saveSeen(repoDir: string, seen: Record<string, string>): void {
+  writeJsonFile(path.join(repoDir, "signals-seen.json"), seen);
 }

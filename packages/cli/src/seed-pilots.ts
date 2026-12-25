@@ -385,11 +385,11 @@ export function seedFourPilots(homeDir: string): string[] {
       ],
     },
     {
-      slug: "atelier-retail",
+      slug: "sample-retail",
       org: {
-        id: "org:atelier-retail",
-        name: "Apparel Signals",
-        url: "https://apparelsignals.com",
+        id: "org:sample-retail",
+        name: "Sample Retail",
+        url: "https://sample-retail.example",
         locale: "en",
         sector: "apparel",
         summary:
@@ -401,7 +401,7 @@ export function seedFourPilots(homeDir: string): string[] {
               "Defensibility depends on structured textile-policy + material-innovation data assets updated continuously.",
             confidence: "medium",
             status: "unverified",
-            evidence_urls: ["https://apparelsignals.com"],
+            evidence_urls: ["https://sample-retail.example"],
           },
         ],
         sensitivity_policy: "internal_allowed",
@@ -458,8 +458,8 @@ export function seedFourPilots(homeDir: string): string[] {
           ],
           sources: [
             {
-              url: "https://apparelsignals.com",
-              title: "Apparel Signals",
+              url: "https://sample-retail.example",
+              title: "Sample Retail",
               reachability: "reachable",
               evidence_seen: true,
               verdict: "supports",
@@ -467,7 +467,7 @@ export function seedFourPilots(homeDir: string): string[] {
             },
           ],
           grounding: "verified",
-          grounding_rationale: "Verified starter signal for Apparel Signals pilot.",
+          grounding_rationale: "Verified starter signal for Sample Retail pilot.",
           grounding_override: null,
         },
       ],

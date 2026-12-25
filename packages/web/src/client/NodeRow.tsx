@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
+import { Count } from "./Count";
 import { Dot } from "./Dot";
+import { t, tn } from "./i18n";
 import { lights } from "./light";
 import { FactText } from "./Names";
 import { Card, useCard } from "./unfolding";
@@ -9,6 +11,8 @@ import type { RelationGroup } from "./relations";
 interface NodeRowProps {
   id: string;
   title: string;
+  /** The title is a sentence to read, so it is never cut */
+  wholeTitle?: boolean;
   /** What it is: "Service", "Core process" */
   type?: string;
   color: string;
@@ -24,9 +28,11 @@ interface NodeRowProps {
   suggested?: boolean;
   /** In a list of links. On a phone it keeps to its name, type and link count, so a long page stays short. */
   linked?: boolean;
-  /** From outside the organization: a diamond */
+  /** A signal or an event that is coming up: a square */
   outside?: boolean;
   lightIds: string[];
+  /** A word after the name, such as "New": white and heavier, never a colour */
+  mark?: string;
   /** The section this row is in, where an item can have a row in more than one */
   at?: string;
   children?: ReactNode;
@@ -36,6 +42,7 @@ interface NodeRowProps {
 export function NodeRow({
   id,
   title,
+  wholeTitle,
   type,
   color,
   links = 0,
@@ -48,12 +55,13 @@ export function NodeRow({
   linked,
   outside,
   lightIds,
+  mark,
   at = "",
   children,
 }: NodeRowProps) {
   const card = useCard(id, at);
   const { isOpen } = card;
-  const short = [type, links > 0 ? `${links} ${links === 1 ? "link" : "links"}` : null].filter(
+  const short = [type, links > 0 ? tn(links, "{n} link", "{n} links") : null].filter(
     (x): x is string => Boolean(x),
   );
   const meta: RowFact[] = [
@@ -61,18 +69,18 @@ export function NodeRow({
     // An open card says the rest in its table.
     ...(isOpen ? [] : factsBeside(facts, badge)),
   ];
-  const name = <span className="line-clamp-3">{title}</span>;
+  const name = (
+    <span className={wholeTitle ? undefined : "line-clamp-3"}>
+      {mark && <span className="mr-1.5 text-[11px] font-bold uppercase tracking-wide text-ink">{mark}</span>}
+      {title}
+    </span>
+  );
   return (
-    <Card card={card}>
+    <Card card={card} strong={suggested}>
+    {(look) => (
     <div
       {...lights({ ids: lightIds })}
-      className={`relative w-full text-left px-3 md:px-2.5 py-2.5 md:py-1.5 rounded-lg md:rounded text-sm md:text-xs border transition-colors ${
-        suggested
-          ? "border-white/40 bg-[#1e1f27] text-white/85 hover:border-white/75"
-          : `text-white/85 hover:border-white/40 ${
-              isOpen ? "border-white/30 bg-[#1e1f27]" : "border-white/10 bg-[#1e1f27]"
-            }`
-      }`}
+      className={`relative w-full text-left px-3 dense:px-2.5 py-2.5 dense:py-1.5 text-sm dense:text-xs text-ink/85 ${look}`}
     >
       <span className="flex items-start gap-2">
         <span className="mt-1 flex w-6 shrink-0 items-center justify-center">
@@ -90,20 +98,20 @@ export function NodeRow({
         {badge && (
           <span
             className={`font-mono text-[11px] shrink-0 ${
-              badgeTone === "strong" ? "text-white font-semibold" : "text-white/65"
+              badgeTone === "strong" ? "text-ink font-semibold" : "text-ink/65"
             }`}
           >
             {badge}
           </span>
         )}
         {card.isAbove ? (
-          <span className="shrink-0 text-[11px] text-white/65">Open above ↑</span>
+          <span className="shrink-0 text-[11px] text-ink/65">{t("Open above")} ↑</span>
         ) : (
           <Chevron open={isOpen} />
         )}
       </span>
       {meta.length > 0 && (
-        <span className="block pl-8 mt-0.5 text-xs md:text-[11px] leading-snug text-white/65">{meta.map((part, i) => (
+        <span className="block pl-8 mt-0.5 text-xs dense:text-[11px] leading-snug text-ink/65">{meta.map((part, i) => (
             <span key={part.text} className={linked && i >= short.length ? "max-md:hidden" : undefined}>
               {i > 0 && " · "}
               {/* A date never breaks over two lines */}
@@ -115,10 +123,11 @@ export function NodeRow({
         </span>
       )}
       {!isOpen && summary && summary !== title && (
-        <span className={`ml-8 mt-0.5 text-xs md:text-[11px] leading-snug text-white/75 line-clamp-2 ${linked ? "max-md:hidden" : ""}`}>{summary}</span>
+        <span className={`ml-8 mt-0.5 text-xs dense:text-[11px] leading-snug text-ink/75 line-clamp-2 ${linked ? "max-md:hidden" : ""}`}>{summary}</span>
       )}
       {children}
     </div>
+    )}
     </Card>
   );
 }
@@ -128,7 +137,7 @@ export function Chevron({ open }: { open: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={`shrink-0 text-xs text-white/65 transition-transform duration-200 ${open ? "rotate-90" : ""}`}
+      className={`shrink-0 text-xs text-ink/65 transition-transform duration-[var(--move)] ease-spring ${open ? "rotate-90" : ""}`}
     >
       ›
     </span>
@@ -139,7 +148,7 @@ export function Chevron({ open }: { open: boolean }) {
 export function ShowAll({
   open,
   count,
-  more = `Show all ${count}`,
+  more = t("Show all {n}", { n: count ?? 0 }),
   onPress,
 }: {
   /** Left out when it opens another page */
@@ -153,9 +162,9 @@ export function ShowAll({
       type="button"
       aria-expanded={open}
       onClick={onPress}
-      className="w-full rounded text-xs md:text-[11px] text-white/75 hover:bg-white/5 hover:text-white"
+      className="w-full rounded text-xs dense:text-[11px] text-ink/75 hover:bg-ink/5 hover:text-ink"
     >
-      {open ? "Show less" : more}
+      {open ? t("Show less") : more}
     </button>
   );
 }
@@ -166,28 +175,22 @@ interface RelationSectionProps {
   group: RelationGroup;
   expanded: boolean;
   onToggle: () => void;
-  /** The item that says what this link type means and lists every link of it */
-  typeId?: string;
   /** The row open in this section, so folding the list never hides it */
   openId?: string | null;
   renderItem: (item: RelationGroup["items"][number]) => ReactNode;
 }
 
 /** One link type, read from the selected node: "Serves", "Used by". */
-export function RelationSection({ group, expanded, onToggle, typeId, openId, renderItem }: RelationSectionProps) {
+export function RelationSection({ group, expanded, onToggle, openId, renderItem }: RelationSectionProps) {
   const items = expanded ? group.items : group.items.filter((x, i) => i < SHOWN || x.id === openId);
   const light = lights({ ids: group.items.map((x) => x.id) });
   return (
-    <section aria-label={group.label}>
-      {typeId ? (
-        <TypeHeading group={group} typeId={typeId} light={light} />
-      ) : (
-        <h3 {...light} className={HEADING}>
-          <span>{group.label}</span>
-          <span className={COUNT}>{group.items.length}</span>
-        </h3>
-      )}
-      <div className="space-y-1">{items.map(renderItem)}</div>
+    <section aria-label={t(group.label)}>
+      <h3 {...light} className={HEADING}>
+        <span>{t(group.label)}</span>
+        <Count n={group.items.length} />
+      </h3>
+      <div className="grows space-y-1">{items.map(renderItem)}</div>
       {group.items.length > SHOWN && (
         <ShowAll open={expanded} count={group.items.length} onPress={onToggle} />
       )}
@@ -195,28 +198,4 @@ export function RelationSection({ group, expanded, onToggle, typeId, openId, ren
   );
 }
 
-const HEADING = "flex items-center justify-between py-1 text-xs font-semibold text-white";
-const COUNT = "font-mono text-[11px] font-normal text-white/65";
-
-/** The heading over the links. It unfolds what this link type means and where else the map has it. */
-function TypeHeading({ group, typeId, light }: { group: RelationGroup; typeId: string; light: object }) {
-  const card = useCard(typeId, `type:${group.key}`);
-  return (
-    <Card card={card}>
-      <h3 {...light}>
-        <button
-          type="button"
-          data-row={typeId}
-          aria-expanded={card.isOpen}
-          onClick={card.toggle}
-          className={`${HEADING} box-content w-full -mx-2 px-2 rounded text-left hover:bg-white/5`}
-        >
-          <span className="flex items-center gap-1.5">
-            {group.label} <Chevron open={card.isOpen} />
-          </span>
-          <span className={COUNT}>{group.items.length}</span>
-        </button>
-      </h3>
-    </Card>
-  );
-}
+const HEADING = "flex items-center justify-between py-1 text-xs font-semibold text-ink";

@@ -1,4 +1,5 @@
 import type { OrgGraphPayload } from "./payload";
+import { t } from "./i18n";
 import { fold } from "./search-index";
 
 /**
@@ -51,7 +52,7 @@ export function soldInDate(payload: OrgGraphPayload | null, n: Named) {
 }
 
 /** What a licence is for. A licence alone says nothing: one gives access to Signals, another keeps a radar online. */
-export const offeringOf = (l: License) => l.offering?.title ?? "No offering named";
+export const offeringOf = (l: License) => l.offering?.title ?? t("No offering named");
 
 export const offersOf = (payload: OrgGraphPayload | null, n: Named) =>
   (payload?.starlings_live?.open_offers ?? []).filter((o) => offerIsFor(o, n));
@@ -59,9 +60,9 @@ export const offersOf = (payload: OrgGraphPayload | null, n: Named) =>
 /** Honest temporal label for a licence based on its term and renewal_status (falls back to Renews YYYY-MM). */
 export function licenseTimeBadge(l: License): string | null {
   const ym = l.ends_at?.slice(0, 7);
-  if (l.renewal_status === "at_risk") return ym ? `At risk · ${ym}` : "At risk";
-  if (l.renewal_status === "renewing") return ym ? `Renewing · ${ym}` : "Renewing";
-  if (l.term === "evergreen") return "Ongoing";
-  if (l.term === "fixed" || l.renewal_status === "ending") return ym ? `Ends ${ym}` : "Fixed-term";
-  return ym ? `Renews ${ym}` : null;
+  if (l.renewal_status === "at_risk") return ym ? `${t("At risk")} · ${ym}` : t("At risk");
+  if (l.renewal_status === "renewing") return ym ? `${t("Renewing")} · ${ym}` : t("Renewing");
+  if (l.term === "evergreen") return t("Ongoing");
+  if (l.term === "fixed" || l.renewal_status === "ending") return ym ? t("Ends {date}", { date: ym }) : t("Fixed-term");
+  return ym ? t("Renews {date}", { date: ym }) : null;
 }

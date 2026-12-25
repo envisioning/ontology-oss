@@ -9,6 +9,8 @@ import type {
 import type { LayerCard, OntologyLayerDef } from "./LayersView";
 import type { MapNode, OrgGraphPayload } from "./payload";
 import type { Relations } from "./relations";
+import { t } from "./i18n";
+import { sentenceCase } from "./search-index";
 import { shelvesOf } from "./shelves";
 
 /** A node of the company map that the views draw. */
@@ -108,6 +110,13 @@ function treeOrder(cards: LayerCard[], parentOf: (id: string) => string | null):
   return [...out];
 }
 
+/** "challenge · high · hypothesis" in the language on screen */
+const saying = (subtitle = "") =>
+  subtitle
+    .split(" · ")
+    .map((part) => t(sentenceCase(part)).toLowerCase())
+    .join(" · ");
+
 /**
  * The radial view of the layers: one arc per layer, one dot per card, one line per link. It reads
  * nothing but the layers, so it cannot show more or less than the isometric and stack views.
@@ -160,7 +169,7 @@ export function buildAtlas(
         r: depth === 1 ? inner : outer + ((idx % 3) - 1) * 0.012,
         // Keeps this order when the arc opens
         metric: ordered.length - idx,
-        metricLabel: card.subtitle ?? "",
+        metricLabel: saying(card.subtitle),
         weight: card.hub ?? 0,
         p: -1,
         a: start + (ordered.length === 1 ? 0.5 : idx / (ordered.length - 1)) * span,
@@ -171,7 +180,6 @@ export function buildAtlas(
         d: card.summary ?? "",
         anchorRing: depth === 1,
         hollow: card.unproven,
-        diamond: card.outside,
       });
     });
   });
@@ -194,9 +202,9 @@ export function buildAtlas(
   );
 
   const rings: RadialAtlasRing[] = [
-    { r: 0.665, label: "Internal", zone: "Team, Offerings, Capabilities & Processes" },
-    { r: 0.82, label: "Transversal", zone: "Intent, Customers & Channels" },
-    { r: 0.96, label: "External", zone: "Players, Technologies & Context", solid: true },
+    { r: 0.665, label: t("Internal"), zone: t("Team, Offerings, Capabilities & Processes") },
+    { r: 0.82, label: t("Transversal"), zone: t("Intent, Customers & Channels") },
+    { r: 0.96, label: t("External"), zone: t("Players, Technologies & Context"), solid: true },
   ];
 
   const lens = (id: string, label: string, banner: string): RadialAtlasLens[] => {
@@ -233,18 +241,18 @@ export function buildAtlas(
       ? [
           {
             id: "tech_overlap",
-            label: "Tech Overlap",
+            label: t("Tech Overlap"),
             count: overlapIds.size,
             color: LAYER.ecosystem,
-            banner: "Tracked real-world technologies, their internal stack overlap and owners.",
+            banner: t("Tracked real-world technologies, their internal stack overlap and owners."),
             match: (n) => overlapIds.has(n.s),
           },
         ]
       : [];
   const lenses = [
     ...techOverlapLens,
-    ...lens("human", "Team & Areas", "People, roles and the areas they own."),
-    ...lens("customers", "Customers (Revenue)", "Segments, clients and the accounts that bring revenue."),
+    ...lens("human", t("Team & Areas"), t("People, roles and the areas they own.")),
+    ...lens("customers", t("Customers (Revenue)"), t("Segments, clients and the accounts that bring revenue.")),
   ];
 
   return { nodes, rings, groups, extraEdges, lenses };

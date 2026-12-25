@@ -1,17 +1,13 @@
 import { useEffect, useRef, useState } from "react";
+import { toInner, toOuter } from "./address";
 import { type Nav, buildUrl, parseUrl, placeKey } from "./nav";
-
-const PREFIX =
-  typeof window !== "undefined" && /^\/ontology(\/|$)/.test(window.location.pathname)
-    ? "/ontology"
-    : "";
 
 const read = (): Nav =>
   typeof window === "undefined"
     ? parseUrl("/", "")
-    : parseUrl(window.location.pathname, window.location.search, PREFIX);
+    : parseUrl(toInner(window.location.pathname), window.location.search);
 
-export const hrefFor = (nav: Nav) => buildUrl(nav, PREFIX);
+export const hrefFor = (nav: Nav) => toOuter(buildUrl(nav));
 
 /** The reader's place, kept in step with the URL and the browser's history in both directions. */
 export function useNav() {

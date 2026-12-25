@@ -1,3 +1,5 @@
+import { type Period, parsePeriod, periodText } from "./time";
+
 /**
  * Where the reader is. One object, so the sidebar, every view and the URL cannot disagree.
  * Pure functions, no React: every move is `Nav -> Nav`.
@@ -9,7 +11,7 @@ export interface Nav {
   org: string | null;
   view: ViewMode;
   /** Which list the sidebar shows when no item is open */
-  list: "overview" | "map" | "signals" | "verify";
+  list: "overview" | "map" | "signals" | "docs" | "verify" | "saved";
   /** On a phone the map is a screen of its own. Wider screens always show it and ignore this. */
   onMap: boolean;
   layer: string | null;
@@ -20,6 +22,10 @@ export interface Nav {
   trail: Step[];
   /** The innermost open card, always the last of `trail`. It is what the canvas selects. */
   node: string | null;
+  /** The months that are chosen in the strip under the map. It stays while cards open and close. */
+  period: Period | null;
+  /** The section of the page of this map whose signals the list shows: the same part, seen from the map */
+  subject: string | null;
   archived: boolean;
   chat: boolean;
 }
@@ -54,10 +60,17 @@ const OLD_GROUPS: Record<string, Place> = {
   context: { layer: "ecosystem", shelf: "MACRO CONTEXT" },
 };
 
-/** Shelves that were renamed. Old links still name those. */
+/** Shelves that were renamed, and the few that links once named in the language of the map. */
 const OLD_SHELVES: Record<string, string> = {
   "OM / KPIS": "KPIS",
   "NEEDS BASELINE": "KPIS WITHOUT A VALUE",
+  DESAFIOS: "CHALLENGES",
+  "PERGUNTAS ESTRATÉGICAS": "STRATEGIC QUESTIONS",
+  "KPIS SEM VALOR AINDA": "KPIS WITHOUT A VALUE",
+  VÄLJAKUTSED: "CHALLENGES",
+  "STRATEEGILISED KÜSIMUSED": "STRATEGIC QUESTIONS",
+  TULEMUSNÄITAJAD: "KPIS",
+  "VÄÄRTUSETA TULEMUSNÄITAJAD": "KPIS WITHOUT A VALUE",
 };
 
 const scope = (nav: Nav, layer: string | null, shelf: string | null): Nav => ({
@@ -117,6 +130,12 @@ export const openView = (nav: Nav, view: ViewMode): Nav => ({
   group: nav.node ? nav.group : nav.layer,
 });
 
+/** A chosen period takes the light of the map, so an open card closes. */
+export const pickPeriod = (nav: Nav, period: Period | null): Nav => ({ ...(period && nav.node ? closeNode(nav) : nav), period });
+
+/** The signals of one section, as a list. Null shows all of them. */
+export const pickSubject = (nav: Nav, subject: string | null): Nav => ({ ...openList(nav, "signals"), subject });
+
 /** Between the cards and the map, on a phone. What is open stays open. */
 export const showMap = (nav: Nav, onMap: boolean): Nav => (nav.onMap === onMap ? nav : { ...nav, onMap });
 
@@ -146,13 +165,41 @@ export function pickGroup(nav: Nav, group: string | null, isDrawn: (id: string) 
   };
 }
 
-/** One step out: the innermost card, the one around it, shelf, layer, list. The same object when already at the top. */
+/** One step out: the innermost card, the one around it, shelf, layer, period, list. The same object when already at the top. */
 export function up(nav: Nav): Nav {
   if (nav.trail.length > 0) return foldTo(nav, nav.trail.length - 1);
   if (nav.shelf) return openShelf(nav, null);
   if (nav.layer || nav.group) return openLayer(nav, null);
+  if (nav.period) return pickPeriod(nav, null);
+  if (nav.list === "signals" && nav.subject) return pickSubject(nav, null);
   if (nav.list !== "overview") return openList(nav, "overview");
   return nav;
+}
+
+interface Contents {
+  shelvesIn: (layer: string) => string[];
+  idsIn: (p: Place) => string[];
+}
+
+const only = (list: string[]) => (list.length === 1 ? list[0]! : null);
+
+/** After a layer or shelf opened: when it holds one thing, that opens too, so no press shows a list of one. */
+export function goIn(nav: Nav, { shelvesIn, idsIn }: Contents): Nav {
+  if (!nav.layer || nav.node) return nav;
+  const shelf = nav.shelf ?? only(shelvesIn(nav.layer));
+  if (!shelf) return nav;
+  const home = { layer: nav.layer, shelf };
+  const id = only(idsIn(home));
+  const open = nav.shelf ? nav : openShelf(nav, shelf);
+  return id ? openTrail(open, [{ id, at: null, home }]) : open;
+}
+
+/** One step out, past every level that `goIn` opened on the way in. */
+export function goOut(nav: Nav, { shelvesIn, idsIn }: Contents): Nav {
+  let next = up(nav);
+  if (next.layer && next.shelf && !next.node && only(idsIn({ layer: next.layer, shelf: next.shelf }))) next = up(next);
+  if (next.layer && !next.shelf && !next.node && only(shelvesIn(next.layer))) next = up(next);
+  return next;
 }
 
 export const atTop = (nav: Nav) => up(nav) === nav;
@@ -185,7 +232,7 @@ const VIEW_SEGS: Record<string, ViewMode> = {
   layers: "layers",
 };
 const KEYS = new Set(["layer", "shelf", "group", "node"]);
-const isKeyword = (s: string) => s in VIEW_SEGS || KEYS.has(s) || s === "chat" || s === "overview" || s === "map" || s === "signals" || s === "verify";
+const isKeyword = (s: string) => s in VIEW_SEGS || KEYS.has(s) || s === "chat" || s === "overview" || s === "map" || s === "signals" || s === "docs" || s === "verify" || s === "saved";
 
 /** A hand-edited URL may hold a broken escape; show it as it is instead of failing. */
 const decode = (s: string) => {
@@ -210,6 +257,8 @@ export function parseUrl(pathname: string, search: string, prefix = ""): Nav {
     group: params.get("group") || null,
     trail: params.getAll("node").filter(Boolean).map((id) => ({ id, at: null })),
     node: null,
+    period: parsePeriod(params.get("period")),
+    subject: params.get("subject") || null,
     archived: params.get("archived") === "1",
     chat: params.get("chat") === "1",
   };
@@ -220,7 +269,7 @@ export function parseUrl(pathname: string, search: string, prefix = ""): Nav {
     const key = segs[i++]!;
     const value = segs[i];
     if (key in VIEW_SEGS) nav.view = VIEW_SEGS[key]!;
-    else if (key === "overview" || key === "map" || key === "signals" || key === "verify") {
+    else if (key === "overview" || key === "map" || key === "signals" || key === "docs" || key === "verify" || key === "saved") {
       nav.list = key;
       named = true;
     }
@@ -259,7 +308,7 @@ export function buildUrl(nav: Nav, prefix = ""): string {
   for (const { id } of nav.trail) segs.push("node", encodeURIComponent(id));
   if (nav.chat) segs.push("chat");
   const path = `${prefix}/${segs.join("/")}`.replace(/\/+/g, "/");
-  const flags = [nav.archived && "archived=1", nav.onMap && "map=1"].filter(Boolean).join("&");
+  const flags = [nav.period && `period=${periodText(nav.period)}`, nav.list === "signals" && nav.subject && `subject=${encodeURIComponent(nav.subject)}`, nav.archived && "archived=1", nav.onMap && "map=1"].filter(Boolean).join("&");
   return flags ? `${path}?${flags}` : path;
 }
 

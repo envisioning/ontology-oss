@@ -8,6 +8,22 @@
     ".": {
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./address": {
+      "types": "./dist/address.d.ts",
+      "default": "./dist/address.js"
+    },
+    "./subscribe": {
+      "types": "./dist/subscribe.d.ts",
+      "default": "./dist/subscribe.js"
+    },
+    "./signature": {
+      "types": "./dist/signature.d.ts",
+      "default": "./dist/signature.js"
+    },
+    "./track": {
+      "types": "./dist/track.d.ts",
+      "default": "./dist/track.js"
     }
   },
   "scripts": {
@@ -16,7 +32,11 @@
     "test": "tsx --test src/__tests__/*.test.ts"
   },
   "dependencies": {
+    "d3-force": "^3.0.1",
     "yaml": "^2.7.0",
     "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/d3-force": "^3.0.10"
   }
 }

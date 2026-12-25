@@ -4,6 +4,8 @@ import type { LinkName } from "./relations";
  * What our words mean, in plain language. The only source: a definition is never written in a view.
  * A view shows a meaning where the word is used: under a shelf, beside a value, in the sentence.
  * A new shelf or link type does not compile without one. Pure data and functions, no React.
+ * Everything here stays English: a view passes it through `t()`. A table marked `@words` (its texts) or
+ * `@words keys` (its names too) needs a line in every language, which `scripts/check-ui.mjs` checks.
  */
 
 export interface Term {
@@ -11,7 +13,14 @@ export interface Term {
   means: string;
 }
 
+/** @words keys */
 export const SHELF_HELP = {
+  Government: "The bodies that run the country and set policy.",
+  "Parliament and oversight": "The bodies that make laws and check how public money and power are used.",
+  "Courts and legal bodies": "The bodies that judge, prosecute, or defend rights and the state in court.",
+  Regulators: "The bodies that set and enforce the rules of a sector.",
+  "Agencies and public companies": "The bodies that do the work: banks, institutes, services and state companies.",
+  Goals: "What the organization wants to reach.",
   Challenges: "A problem the organization has to solve.",
   "Strategic Questions": "A decision that comes back often. The map should help to answer it.",
   KPIs: "Key performance indicators: the numbers the organization watches to see if it is on track.",
@@ -33,44 +42,76 @@ export const SHELF_HELP = {
 } as const;
 export type ShelfName = keyof typeof SHELF_HELP;
 
+/** @words */
 export const LINK_HELP: Record<LinkName, string> = {
   part_of: "One item is a piece of a larger one.",
   serves: "An offering meets the needs of a customer.",
   sells_through: "Customers buy an offering through a channel.",
   made_with: "An offering needs this to exist.",
   uses: "The work needs this item.",
+  expresses: "An idea, a programme or a publication carries this theme.",
   feeds: "The result of one item goes into the next.",
   performed_by: "Who does the work.",
   owned_by: "Who is responsible.",
   member: "Who belongs to this part of the organization.",
   competes_with: "Both want the same customers.",
   constrained_by: "An outside condition sets a limit, such as a law or a shortage.",
+  at_stage: "How far a policy or a project has come.",
+  affects: "Who feels the result, for better or worse.",
+  coordinates: "One body sets the direction for the work of another.",
+  linked_to: "An administrative tie between two bodies. It does not say that one commands the other.",
+  audits: "One body checks the accounts of another.",
+  checks: "One body can review or stop what another decides.",
+  regulates: "One body sets the rules that another follows.",
+  appoints: "Who chooses the people that lead a body.",
+  approves_appointment: "Who has to agree before somebody can lead a body.",
+  legislates_with: "Two bodies make laws together.",
+  funds: "One body pays for the work of another.",
+  trains: "One body teaches the people of another.",
+  provides_evidence_to: "Data or research of one body goes into the decisions of another.",
+  operates_for: "One body runs the systems that another works with.",
+  delivers_with: "Two bodies do the work together.",
   implemented_by: "Where the organization uses this technology today.",
+  offered_by: "A company outside the organization that sells or builds this technology.",
   augments: "The technology makes something the organization has work better.",
   replaces: "The technology could take the place of something the organization has.",
   enables_new: "The technology makes something new possible.",
   touches: "A signal is about this item.",
+  ahead: "A dated event ahead is about this item.",
   about: "A signal is about this technology.",
   groups: "The signals that point to the same outside change.",
   implies: "The signal, theme or technology that an implication comes from.",
   impacts: "What an implication could change.",
+  advances: "The work on this item helps to reach the goal.",
   measures: "The item that a KPI says something about.",
   watches: "The items that a watchlist follows the news for.",
+  written_for: "The readers a brief is written for.",
+  issue_of: "The offering or publication that sends the brief.",
+  tells: "What on this map a brief tells its readers.",
 };
 
+/** @words */
+export const UPCOMING_HELP = "A dated event ahead, such as a vote, a deadline or a launch, that matters here.";
+/** @words */
 export const WATCHLIST_HELP = "A topic that is checked for new signals.";
+/** @words */
+export const BRIEF_HELP = "What the organization tells one group of readers: a few signals, and what to do about them.";
+/** @words */
 export const TO_VERIFY_HELP = "Items that nobody has confirmed with a source.";
 
-/** What kind of thing an item is. Its type first, else its class on the map. */
+/** What kind of thing an item is. Its type first, else its class on the map. @words */
 const KIND_HELP: Record<string, string> = {
+  Goal: SHELF_HELP.Goals,
   Challenge: SHELF_HELP.Challenges,
   "Strategic question": SHELF_HELP["Strategic Questions"],
   KPI: "Key performance indicator: a number the organization watches to see if it is on track.",
   Technology: SHELF_HELP["Emerging Technologies"],
   Signal: SHELF_HELP.Signals,
+  Upcoming: UPCOMING_HELP,
   Theme: SHELF_HELP.Themes,
   Implication: SHELF_HELP.Implications,
   Watchlist: WATCHLIST_HELP,
+  Brief: BRIEF_HELP,
   area: "A part of the organization with its own responsibility.",
   agent: "Software that does tasks with AI.",
   segment: SHELF_HELP.Segments,
@@ -90,8 +131,64 @@ const KIND_HELP: Record<string, string> = {
 /** Everybody knows these. */
 const PLAIN_KINDS = new Set(["person", "people"]);
 
-/** Nouns in a facts table, for search. "Owner" or "Date" needs no help. */
-const LABEL_HELP: Record<string, string> = {
+/** Every label in the table of facts on a card. @words */
+const FACT_LABELS = [
+  "About",
+  "Access",
+  "Active clients",
+  "Active licences",
+  "Approved by",
+  "As of",
+  "Basis",
+  "Category",
+  "Change",
+  "Check",
+  "Checked",
+  "Clients",
+  "Collection",
+  "Competes with",
+  "Competitors",
+  "Confidence",
+  "Data",
+  "Date",
+  "Direction",
+  "Engagements",
+  "Expected",
+  "From",
+  "Gap",
+  "Groups",
+  "Implications",
+  "Last move",
+  "Links",
+  "Needs",
+  "Next renewal",
+  "Offerings",
+  "Offerings owned",
+  "Origin",
+  "Owner",
+  "Part of",
+  "Performers",
+  "Pipeline",
+  "Pipeline, total",
+  "Posture",
+  "Priority",
+  "Processes",
+  "Readiness",
+  "Relevance",
+  "Signals",
+  "Signed",
+  "Signed, total",
+  "Status",
+  "Steps",
+  "To",
+  "Topic",
+  "Up to",
+  "Value",
+] as const;
+export type FactLabel = (typeof FACT_LABELS)[number];
+
+/** Nouns in a facts table, for search. "Owner" or "Date" needs no help. @words */
+const LABEL_HELP: Partial<Record<FactLabel, string>> = {
   Posture: "What to do with this technology now.",
   Relevance: "How much it matters to this organization.",
   Basis: "How we know this.",
@@ -103,6 +200,7 @@ const LABEL_HELP: Record<string, string> = {
   Performers: "How many people or agents can do this work.",
 };
 
+/** @words keys */
 export const VALUE_HELP: Record<string, string> = {
   Observe: "Follow the news about it. Do nothing else yet.",
   Assess: "Find out if it is useful here.",
@@ -118,11 +216,11 @@ export const VALUE_HELP: Record<string, string> = {
   Validated: "Checked and confirmed.",
   Verified: "The source was opened and it says this.",
   Pending: "The source has not been checked.",
+  Draft: "Nobody has approved it yet.",
   Rejected: "The source does not support this.",
   "Own source only": "Only the organization's own site says this.",
   Internal: "Only for the organization itself. Not in a public map.",
   Estimated: "An estimate. Nobody has measured it.",
-  Simulated: "An example value, not a real figure.",
   "No value yet": "Nobody has measured this number yet.",
   "Compliance risk": "The organization could break a rule.",
   "Operational shift": "The way of working would have to change.",
@@ -132,7 +230,9 @@ export const VALUE_HELP: Record<string, string> = {
 /** From least to most commitment. Retire and Pass are ways out, not steps. */
 const POSTURE_STEPS = ["Observe", "Assess", "Pilot", "Invest", "Internalize"];
 
+/** @words */
 const TRL = "Technology readiness level, from 1 (an idea) to 9 (in everyday use).";
+/** @words */
 const TRL_LEVELS = [
   "The basic principle is known.",
   "There is an idea for how to use it.",
@@ -153,7 +253,7 @@ interface ShortForm {
   common?: boolean;
 }
 
-/** Short forms in titles and texts. Case counts. Only those with one meaning in every organization. */
+/** Short forms in titles and texts. Case counts. Only those with one meaning in every organization. @words */
 const SHORT_FORMS: Record<string, ShortForm> = {
   KPI: { means: KIND_HELP.KPI!, common: true },
   TRL: { long: "technology readiness level", means: TRL },
@@ -251,9 +351,9 @@ export function kindTerm(word: string, kinds: Array<string | undefined>): Term[]
 }
 
 /** Both halves of a fact, for search: "Posture" and "Pilot". */
-export function factTerms(label: string, value: string): Term[] {
+export function factTerms(label: FactLabel | "", value: string): Term[] {
   if (label === "Readiness") return known("TRL", TRL);
-  return [...known(label, LABEL_HELP[label]), ...known(value, VALUE_HELP[value])];
+  return [...known(label, label ? LABEL_HELP[label] : undefined), ...known(value, VALUE_HELP[value])];
 }
 
 /** What a value says, and how far along its scale it is. Shown under the value itself. */

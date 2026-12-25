@@ -1,4 +1,5 @@
 import type { RadialAtlasCallout } from "../radial-atlas/types";
+import { t } from "./i18n";
 import type { MapNode } from "./payload";
 
 /** Below these a fact is not worth a card. */
@@ -35,20 +36,20 @@ export function calloutsFor(
   const isPerson = (i: Item) => i.node?.type === "person";
   const dependents = (i: Item) => count.dependents(i.id);
 
-  add(items.filter(isPerson), dependents, MIN_DEPENDENTS, (n) => `${n} items depend on one person`);
+  add(items.filter(isPerson), dependents, MIN_DEPENDENTS, (n) => t("{n} items depend on one person", { n }));
   add(
     items.filter((i) => i.unproven),
     (i) => count.links(i.id),
     MIN_DEPENDENTS,
-    (n) => `Not verified, has ${n} links`,
+    (n) => t("Not verified, has {n} links", { n }),
   );
-  add(items.filter((i) => !isPerson(i)), dependents, MIN_DEPENDENTS, (n) => `${n} items depend on this`);
+  add(items.filter((i) => !isPerson(i)), dependents, MIN_DEPENDENTS, (n) => t("{n} items depend on this", { n }));
 
   const clients = items.filter((i) => i.node?.type === "client-organization" && (i.node.signed ?? 0) > 0);
   const signed = clients.reduce((sum, i) => sum + (i.node?.signed ?? 0), 0);
   if (clients.length > 1) {
-    add(clients, (i) => (i.node?.signed ?? 0) / signed, MIN_SHARE, (n) => `${Math.round(n * 100)}% of signed revenue`);
+    add(clients, (i) => (i.node?.signed ?? 0) / signed, MIN_SHARE, (n) => t("{n}% of signed revenue", { n: Math.round(n * 100) }));
   }
-  add(items, (i) => count.signals(i.id), MIN_SIGNALS, (n) => `Most signals: ${n}`);
+  add(items, (i) => count.signals(i.id), MIN_SIGNALS, (n) => t("Most signals: {n}", { n }));
   return out.slice(0, 4);
 }

@@ -32,13 +32,13 @@ describe("signals-ontology core", () => {
 
   it("maps URL with mock adapter, stages proposal, triages items, validates, and runs CQs", async () => {
     const home = makeTempHome();
-    const repoDir = resolveOrgRepoDir(home, "atelier-retail");
+    const repoDir = resolveOrgRepoDir(home, "sample-retail");
     const registry = createSampleRegistry();
 
     const mapped = await runMapUrlSkill({
-      url: "https://apparelsignals.com",
-      orgSlug: "atelier-retail",
-      orgName: "Apparel Signals",
+      url: "https://sample-retail.example",
+      orgSlug: "sample-retail",
+      orgName: "Sample Retail",
       modelSpec: "mock:claude",
       repoDir,
       registry,
@@ -61,7 +61,7 @@ describe("signals-ontology core", () => {
     }
 
     const postSnapshot = loadOrgRepo(repoDir);
-    assert.equal(postSnapshot.org?.id, "org:atelier-retail");
+    assert.equal(postSnapshot.org?.id, "org:sample-retail");
     assert.equal(postSnapshot.challenges.length, 1);
     assert.equal(postSnapshot.technologies.length, 2);
     assert.equal(postSnapshot.signals.length, 1);
@@ -71,7 +71,7 @@ describe("signals-ontology core", () => {
     assert.equal(validation.ok, true, JSON.stringify(validation.issues));
 
     const gaps = runDetectGapsSkill(repoDir);
-    assert.equal(gaps.org_id, "org:atelier-retail");
+    assert.equal(gaps.org_id, "org:sample-retail");
 
     const tests = await runCompetencyTestsSkill(repoDir, { modelSpec: "mock:claude" });
     assert.equal(tests.passed_structural, tests.total);

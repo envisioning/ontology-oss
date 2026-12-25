@@ -1,4 +1,5 @@
 import { Component, type ReactNode } from "react";
+import { t } from "./i18n";
 
 interface GuardProps {
   /** After a failure, a new value gives the content another try */
@@ -22,17 +23,17 @@ export class Guard extends Component<GuardProps, { failed: boolean }> {
   override render() {
     if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" className="p-3 space-y-2 text-xs text-white/85">
-        <p>Could not show this.</p>
+      <div role="alert" className="p-3 space-y-2 text-xs text-ink/85">
+        <p>{t("Could not show this.")}</p>
         <button
           type="button"
           onClick={() => {
             this.setState({ failed: false });
             this.props.onReset();
           }}
-          className="px-3 rounded-full border border-white/25 bg-white/10 hover:bg-white/20"
+          className="px-3 rounded-full border border-ink/25 bg-ink/10 hover:bg-ink/20"
         >
-          Show all layers
+          {t("Show all layers")}
         </button>
       </div>
     );
