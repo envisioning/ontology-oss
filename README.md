@@ -10,8 +10,22 @@ An open-source, Git-backed organizational ontology engine and 3-view visualizati
 
 - **Own your data:** Plain-text JSON/YAML in a Git repository you control. Zero vendor lock-in.
 - **Model-agnostic:** Plug in Claude, Gemini, Codex, or your own API keys via `ModelAdapter`.
-- **Human-in-the-loop:** Agents stage diffs in `proposals/` — never mutating canonical entities directly.
+- **Human-in-the-loop & verifiable:** Agents stage diffs in `proposals/`, deterministic rules enforce hard boundaries, every approval is Ed25519-signed in a hash-chained `audit.jsonl`, and GitHub Actions verifies the full chain on every push.
 - **Live demo:** [map.envisioning.com](https://map.envisioning.com)
+
+---
+
+## Verifiable Governance (No Black-Box Trust)
+
+AI agents can research, map, and propose — they cannot silently rewrite your organization's truth:
+
+1. **Deterministic rule gates:** LLM-free invariants (`advisory` | `gate` | `hard_reject`) run at staging and acceptance; active rules cannot be edited by proposals.
+2. **Tamper-evident audit log:** Every event is SHA-256 hash-chained in `audit.jsonl` and anchored to Git `Audit-Head` trailers.
+3. **Per-actor Ed25519 keys:** Zero-dependency `node:crypto` keys keep humans (passphrase-protected via `/dev/tty`) and agents cryptographically separate, with reserved human names.
+4. **Scoped human warrants:** Temporary exceptions for `gate` rules require a person-signed warrant bound to the exact item payload hash (`hard_reject` has no override).
+5. **Independent outside check:** Drop [`.github/workflows/verify-org-repo.yml`](.github/workflows/verify-org-repo.yml) into any org repo to verify the entire chain and signatures on every push.
+
+Read more: **[Why Verifiable Ontologies](docs/why-verifiable-ontologies.md)** (executive overview & comparison) · **[Integrity & Cryptographic Audit Architecture](docs/integrity.md)** (technical spec & operator runbook).
 
 ---
 
