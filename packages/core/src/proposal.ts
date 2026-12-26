@@ -3,6 +3,7 @@ import path from "node:path";
 import { applyMapNode } from "./map-node.js";
 import { appendAudit, assertCanAudit } from "./audit-log.js";
 import { checkInvariants, type InvariantViolation } from "./invariants.js";
+import { findValidWarrant } from "./warrants.js";
 import type { TechRegistryIndex } from "./registry.js";
 import { appendRejection, commitAuditLog, commitRepoChanges, writeJsonFile } from "./repo.js";
 import {
@@ -230,14 +231,43 @@ export function triageProposalItem(
         { signer: decision.signer },
       ) ?? undefined;
 
-    // The value or the rules can have changed since staging, and "gate" stops here.
+    // The value or the rules can have changed since staging. Hard rejects have no override;
+    // gated rules stop unless a live person signer issued a warrant for this exact payload (decision 0015).
     const checked = checkInvariants(repoDir, {
       ...proposal,
       items: [{ ...item, value: nextValue }],
     });
-    const stopped = [...checked.hard_rejected, ...checked.gated];
-    if (stopped.length > 0) {
-      refuse(repoDir, proposal.id, decision.actor, "acceptance", stopped, opts.commit, signer);
+    let warrantHash: string | undefined;
+    if (checked.hard_rejected.length > 0) {
+      refuse(
+        repoDir,
+        proposal.id,
+        decision.actor,
+        "acceptance",
+        checked.hard_rejected,
+        opts.commit,
+        signer,
+      );
+    }
+    if (checked.gated.length > 0) {
+      const warrant = findValidWarrant(repoDir, {
+        proposalId: proposal.id,
+        itemId: item.item_id,
+        value: nextValue,
+        invariantIds: [...new Set(checked.gated.map((v) => v.invariant_id))],
+      });
+      if (!warrant) {
+        refuse(
+          repoDir,
+          proposal.id,
+          decision.actor,
+          "acceptance",
+          checked.gated,
+          opts.commit,
+          signer,
+        );
+      }
+      warrantHash = warrant.hash;
     }
 
     const targetPath = path.join(repoDir, item.path);
@@ -320,7 +350,11 @@ export function triageProposalItem(
         actor: decision.actor,
         proposal_id: proposal.id,
         entity_id: item.item_id,
-        detail: { path: item.path, action: decision.action },
+        detail: {
+          path: item.path,
+          action: decision.action,
+          ...(warrantHash ? { warrant_hash: warrantHash } : {}),
+        },
       },
       { signer },
     );

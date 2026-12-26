@@ -576,6 +576,7 @@ export const AuditEntrySchema = z.object({
     "signer_added",
     "signer_revoked",
     "audit_accepted",
+    "warrant_issued",
   ]),
   actor: z.string().min(1),
   entity_id: z.string().optional(),

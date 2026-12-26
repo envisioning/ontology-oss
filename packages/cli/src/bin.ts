@@ -13,8 +13,10 @@ import {
   createSampleRegistry,
   createSignerKey,
   exportEvidence,
+  issueWarrant,
   keysDirOf,
   listSigners,
+  listWarrants,
   loadOrgRepo,
   loadTechRegistry,
   localPublicKey,
@@ -103,13 +105,15 @@ Usage:
   signals-ontology brief <org> --for <item> [--days <n>]                      what the next brief for one reader can hold
   signals-ontology view <org> --id <view> [--release --actor <name>]          a page for people who may not open the map
   signals-ontology brief <org> --id <brief> [--html <file>] [--approve --actor <name>] [--sent]
-  signals-ontology validate <org> [--home <dir>]
-  signals-ontology audit-log <org> [--home <dir>]                            is the audit log whole, and are its signatures valid (decisions 0013, 0014)
+  signals-ontology validate [<org>] [--dir <path>] [--home <dir>]
+  signals-ontology audit-log [<org>] [--dir <path>] [--home <dir>]           is the audit log whole, and are its signatures valid (decisions 0013, 0014)
   signals-ontology signer keygen <id> [--kind person|agent] [--home <dir>]   create an Ed25519 key in <home>/keys (decision 0014)
   signals-ontology signer list <org> [--home <dir>]                          show enrolled signers for a map
   signals-ontology signer add <org> <id> [--kind person|agent] [--pub <b64>] [--names a,b] [--by <signer>] [--home <dir>]
   signals-ontology signer revoke <org> <id> --reason <text> [--by <signer>] [--home <dir>]
   signals-ontology signer accept <org> --lines <sha256,...> --reason <text> [--by <signer>] [--home <dir>]
+  signals-ontology warrant issue <org> --proposal <id> --item <itemId> --reason <text> [--by <signer>] [--expires <iso>] [--invariants a,b] [--home <dir>]
+  signals-ontology warrant list <org> [--proposal <id>] [--home <dir>]       show signed warrants in audit.jsonl (decision 0015)
   signals-ontology detect-gaps <org> [--home <dir>]
   signals-ontology triage <org> [--proposal <id>] [--accept-all] [--accept <itemId>] [--dismiss <itemId> --reason <text>] [--actor <name>] [--signer <id>] [--home <dir>]
   signals-ontology run-tests <org> [--model <spec>] [--structural-only] [--home <dir>]
@@ -421,9 +425,12 @@ async function main(): Promise<void> {
   }
 
   if (command === "validate") {
+    const dirFlag = flagString(flags, "dir");
     const orgSlug = positional[0];
-    if (!orgSlug) throw new Error("Usage: validate <org>");
-    const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+    if (!dirFlag && !orgSlug) throw new Error("Usage: validate <org> | validate --dir <path>");
+    const repoDir = dirFlag
+      ? path.resolve(process.env.INIT_CWD ?? ".", dirFlag)
+      : resolveOrgRepoDir(homeDir, orgSlug!);
     const registry = loadTechRegistry(homeDir);
     const res = validateOrgRepo(repoDir, registry);
     console.log(JSON.stringify(res, null, 2));
@@ -432,9 +439,13 @@ async function main(): Promise<void> {
   }
 
   if (command === "audit-log") {
+    const dirFlag = flagString(flags, "dir");
     const orgSlug = positional[0];
-    if (!orgSlug) throw new Error("Usage: audit-log <org>");
-    const issues = verifyAuditLog(resolveOrgRepoDir(homeDir, orgSlug));
+    if (!dirFlag && !orgSlug) throw new Error("Usage: audit-log <org> | audit-log --dir <path>");
+    const repoDir = dirFlag
+      ? path.resolve(process.env.INIT_CWD ?? ".", dirFlag)
+      : resolveOrgRepoDir(homeDir, orgSlug!);
+    const issues = verifyAuditLog(repoDir);
     console.log(JSON.stringify({ ok: issues.length === 0, issues }, null, 2));
     if (issues.some((i) => i.severity === "error")) process.exitCode = 1;
     return;
@@ -666,6 +677,53 @@ async function main(): Promise<void> {
     }
 
     throw new Error("Usage: signer <keygen|list|add|revoke|accept> ...");
+  }
+
+  if (command === "warrant") {
+    const sub = positional[0];
+    if (sub === "list") {
+      const orgSlug = positional[1];
+      if (!orgSlug) throw new Error("Usage: warrant list <org> [--proposal <id>]");
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      const propFilter = flagString(flags, "proposal");
+      const all = listWarrants(repoDir);
+      const filtered = propFilter ? all.filter((w) => w.proposal_id === propFilter) : all;
+      console.log(JSON.stringify(filtered, null, 2));
+      return;
+    }
+
+    if (sub === "issue") {
+      const orgSlug = positional[1];
+      const proposalId = flagString(flags, "proposal");
+      const itemId = flagString(flags, "item");
+      const reason = flagString(flags, "reason");
+      if (!orgSlug || !proposalId || !itemId || !reason) {
+        throw new Error(
+          "Usage: warrant issue <org> --proposal <id> --item <itemId> --reason <text> [--by <signer>] [--expires <iso>] [--invariants a,b]",
+        );
+      }
+      const repoDir = resolveOrgRepoDir(homeDir, orgSlug);
+      const invRaw = flagString(flags, "invariants");
+      const invariants = invRaw
+        ? invRaw
+            .split(",")
+            .map((s) => s.trim())
+            .filter(Boolean)
+        : undefined;
+      const res = issueWarrant(repoDir, {
+        proposalId,
+        itemId,
+        reason,
+        bySigner: flagString(flags, "by"),
+        expiresAt: flagString(flags, "expires"),
+        invariants,
+      });
+      commitAuditLog(repoDir, `audit: issue warrant for ${proposalId}/${itemId}`);
+      console.log(JSON.stringify(res, null, 2));
+      return;
+    }
+
+    throw new Error("Usage: warrant <issue|list> ...");
   }
 
   throw new Error(`Unknown command '${command}'. Run with --help for usage.`);

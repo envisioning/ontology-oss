@@ -113,6 +113,9 @@ SIGNALS_HOME=./examples pnpm cli audit-log envisioning
 SIGNALS_HOME=./examples pnpm cli signer keygen alice --kind person
 SIGNALS_HOME=./examples pnpm cli signer add envisioning alice --names "Alice Example"
 
+# Issue a person-signed warrant to allow a gated proposal item through
+SIGNALS_HOME=./examples pnpm cli warrant issue envisioning --proposal prop-1 --item item-1 --reason "Temporary migration" --by alice
+
 # Detect gaps (missing baselines, stale measures, unanchored nodes)
 SIGNALS_HOME=./examples pnpm cli detect-gaps envisioning
 
