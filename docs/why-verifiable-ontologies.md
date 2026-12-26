@@ -4,7 +4,7 @@
 
 Most enterprise AI knowledge tools ask you to trust a black box: a prompt tells the model to behave, a database stores whatever it outputs, and when something drifts, nobody can prove *what* changed, *who* approved it, or *whether* a rule was bypassed.
 
-Signals Ontology takes the opposite approach. Every organization's model lives in a portable, plain-text Git repository protected by **deterministic rules, cryptographic identity, scoped human warrants, and independent CI verification** — with zero vendor lock-in and zero black-box trust.
+Signals Ontology takes the opposite approach. Every organization's model lives in a portable, plain-text Git repository protected by **deterministic rules, cryptographic identity, scoped human warrants, and independent CI verification**, with zero vendor lock-in and zero black-box trust.
 
 For the full engineering specification and operator runbook, see [Integrity, Governance & Cryptographic Audit Architecture](./integrity.md).
 
@@ -13,16 +13,16 @@ For the full engineering specification and operator runbook, see [Integrity, Gov
 ## Four Guarantees (In Plain Language)
 
 ### 1. Hard boundaries, not polite prompts
-Critical governance rules are not buried in an LLM system prompt where a model can talk itself around them. They are deterministic, code-checked invariants evaluated **twice** — when an agent stages a proposal and again when anyone tries to accept it. Active rules are locked against agent edits, and `hard_reject` rules have no override.
+Critical governance rules are not buried in an LLM system prompt where a model can talk itself around them. They are deterministic, code-checked invariants evaluated **twice**: when an agent stages a proposal and again when anyone tries to accept it. Active rules are locked against agent edits, and `hard_reject` rules have no override.
 
 ### 2. An audit trail that proves it wasn't rewritten
-Every staged proposal, acceptance, dismissal, refusal, and rule exception is written to a hash-chained `audit.jsonl` log where every line cryptographically fingerprints the line before it. The latest fingerprints are anchored into Git commit trailers (`Audit-Head`) and verified independently in GitHub Actions on every push — so editing or deleting a single past line breaks the build.
+Every staged proposal, acceptance, dismissal, refusal, and rule exception is written to a hash-chained `audit.jsonl` log where every line cryptographically fingerprints the line before it. The latest fingerprints are anchored into Git commit trailers (`Audit-Head`) and verified independently in GitHub Actions on every push, so editing or deleting a single past line breaks the build.
 
 ### 3. Cryptographic proof of who approved what
-In ordinary software, `"approved_by": "CEO"` is just a string any script can type. In Signals Ontology, every person and every agent has its own **Ed25519 signing key** stored locally and never committed to Git. Human keys are passphrase-encrypted and unlocked only from a real terminal (`/dev/tty`), and human names are reserved — so an automated agent physically cannot sign an approval under an executive's name.
+In ordinary software, `"approved_by": "CEO"` is just a string any script can type. In Signals Ontology, every person and every agent has its own **Ed25519 signing key** stored locally and never committed to Git. Human keys are passphrase-encrypted and unlocked only from a real terminal (`/dev/tty`), and human names are reserved, so an automated agent physically cannot sign an approval under an executive's name.
 
 ### 4. Exceptions that leave a permanent paper trail
-Real organizations need controlled exceptions without disabling governance globally. When a `gate` rule pauses a change, a human signer can issue a **signed warrant** bound to the exact proposal, item, and SHA-256 hash of its payload (with an optional expiration date). If the payload is edited by even a single character — or the warrant expires, or the signer's key is revoked — the warrant stops working immediately.
+Real organizations need controlled exceptions without disabling governance globally. When a `gate` rule pauses a change, a human signer can issue a **signed warrant** bound to the exact proposal, item, and SHA-256 hash of its payload (with an optional expiration date). If the payload is edited by even a single character, or the warrant expires, or the signer's key is revoked, the warrant stops working immediately.
 
 ---
 
@@ -46,7 +46,7 @@ Real organizations need controlled exceptions without disabling governance globa
 *Signals Ontology is a Git-backed intelligence map where AI agents propose changes, deterministic rules enforce hard boundaries, and every human approval is cryptographically signed and verifiable.*
 
 ### Three-sentence executive pitch
-*As AI agents take on continuous scanning and mapping, the hard problem isn't generating insights — it's proving your operational model hasn't silently drifted. Signals Ontology separates agent proposals from canonical truth with deterministic rule gates, a hash-chained audit log, per-actor Ed25519 signing keys, and scoped human warrants. Every change, refusal, and exception is verified independently in GitHub on every push, with zero black-box lock-in.*
+*As AI agents take on continuous scanning and mapping, the hard problem isn't generating insights; it's proving your operational model hasn't silently drifted. Signals Ontology separates agent proposals from canonical truth with deterministic rule gates, a hash-chained audit log, per-actor Ed25519 signing keys, and scoped human warrants. Every change, refusal, and exception is verified independently in GitHub on every push, with zero black-box lock-in.*
 
 ### Five-bullet technical proof (for CTO & security reviews)
 - **Zero-LLM rule enforcement:** Deterministic invariants (`advisory` | `gate` | `hard_reject`) run at both staging and acceptance, with folder confinement and active-rule tamper protection.

@@ -17,7 +17,7 @@ An open-source, Git-backed organizational ontology engine and 3-view visualizati
 
 ## Verifiable Governance (No Black-Box Trust)
 
-AI agents can research, map, and propose — they cannot silently rewrite your organization's truth:
+AI agents can research, map, and propose. They cannot silently rewrite your organization's truth:
 
 1. **Deterministic rule gates:** LLM-free invariants (`advisory` | `gate` | `hard_reject`) run at staging and acceptance; active rules cannot be edited by proposals.
 2. **Tamper-evident audit log:** Every event is SHA-256 hash-chained in `audit.jsonl` and anchored to Git `Audit-Head` trailers.
