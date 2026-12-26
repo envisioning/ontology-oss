@@ -1,0 +1,64 @@
+name: Verify org repo audit log and schema
+
+on:
+  workflow_call:
+    inputs:
+      engine_repo:
+        description: "Engine repository to run verification from (e.g. envisioning/ontology-oss or envisioning/signals-ontology)"
+        type: string
+        default: "envisioning/ontology-oss"
+      engine_ref:
+        description: "Branch, tag, or commit of the engine repo"
+        type: string
+        default: "main"
+      run_validate:
+        description: "Also run full schema and invariant validation in addition to audit-log verification"
+        type: boolean
+        default: true
+    secrets:
+      engine_token:
+        description: "Optional token when engine_repo is private"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout org repo (full history for Audit-Head verification)
+        uses: actions/checkout@v4
+        with:
+          path: org-repo
+          fetch-depth: 0
+
+      - name: Checkout engine
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ inputs.engine_repo }}
+          ref: ${{ inputs.engine_ref }}
+          token: ${{ secrets.engine_token || github.token }}
+          path: engine
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: engine/pnpm-lock.yaml
+
+      - name: Install and build core and CLI
+        working-directory: engine
+        run: pnpm install --frozen-lockfile && pnpm --filter @signals-ontology/core build && pnpm --filter @signals-ontology/cli build
+
+      - name: Verify audit log chain, Audit-Head trailers, and Ed25519 signatures
+        working-directory: engine
+        run: pnpm cli audit-log --dir ../org-repo
+
+      - name: Validate org repo schema and invariants
+        if: ${{ inputs.run_validate }}
+        working-directory: engine
+        run: pnpm cli validate --dir ../org-repo

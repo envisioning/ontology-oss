@@ -182,6 +182,9 @@ export function readRegister(chain: Chain): Register {
     const owners = reserved.get(nameKey(line.actor)) ?? [];
     if (owners.some((o) => !before(o.at).has(i)) && !owners.some((o) => o.person === signer.id))
       return `says "${line.actor}", but "${signer.id}" signed it`;
+    if (signer.kind === "agent" && line.event === "warrant_issued") {
+      return "issues a warrant, which only a person may do";
+    }
     if (signer.kind === "agent" && isSignerEvent(line.event)) {
       const person = [...signers.values()].find(
         (s) => s.kind === "person" && s.keyAt !== null && s.keyAt !== i && !before(s.keyAt).has(i),
