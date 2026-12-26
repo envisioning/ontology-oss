@@ -1,6 +1,6 @@
 # Integrity, Governance & Cryptographic Audit Architecture
 
-This document explains **why** Signals Ontology enforces deterministic rules, tamper-evident hash chains, per-actor Ed25519 keys, scoped warrants, and independent GitHub verification — and **how** each layer is implemented in code.
+This document explains **why** Signals Ontology enforces deterministic rules, tamper-evident hash chains, per-actor Ed25519 keys, scoped warrants, and independent GitHub verification, and **how** each layer is implemented in code.
 
 For the executive and buyer-facing narrative, see [Why Verifiable Ontologies](./why-verifiable-ontologies.md).
 
@@ -12,7 +12,7 @@ Signals Ontology stores an organization's living operational model in plain-text
 
 That workflow creates four failure modes that ordinary Git history and LLM prompt instructions cannot prevent:
 
-1. **Silent rule drift:** Prompt instructions ("never allow direct LLM keys" or "never expose service-role keys across >2 repos") are probabilistic. An agent can violate a rule — or stage a proposal that quietly edits or disables the rule file itself.
+1. **Silent rule drift:** Prompt instructions ("never allow direct LLM keys" or "never expose service-role keys across >2 repos") are probabilistic. An agent can violate a rule, or stage a proposal that quietly edits or disables the rule file itself.
 2. **Mutable audit logs:** A plain `audit.jsonl` file is just text. Anyone with write access can edit a past line, delete a refusal, or rewrite local Git history without leaving an obvious trace.
 3. **Unverified actor identity:** Writing `"actor": "Alice"` into JSON proves nothing. Any script or agent can claim a human's name.
 4. **All-or-nothing exceptions:** Without a scoped exception mechanism, the only way to allow a legitimate temporary exception through a blocking rule is to turn the rule off globally.
@@ -116,7 +116,7 @@ The five layers below close these gaps using **zero external cryptographic depen
 **Code:** `packages/core/src/warrants.ts`, `packages/core/src/proposal.ts`, `packages/core/src/signer-register.ts`
 
 - A `warrant_issued` entry in `audit.jsonl` grants a narrowly scoped exception for a `gate` invariant (never `hard_reject`).
-- **Only a live `person` signer** can issue a warrant — enforced in `signer-register.ts` both at write time and during `verifyAuditLog`.
+- **Only a live `person` signer** can issue a warrant. This is enforced in `signer-register.ts` both at write time and during `verifyAuditLog`.
 - **Cryptographic binding:** Every warrant records:
   - `proposal_id` and `item_id`
   - `value_hash`: SHA-256 of the canonical sorted-key JSON of the exact item payload
